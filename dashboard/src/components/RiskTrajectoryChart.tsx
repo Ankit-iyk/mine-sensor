@@ -260,7 +260,7 @@ export function RiskTrajectoryChart({
               fontFamily: 'var(--font-mono, monospace)',
             }}
           >
-            Temporal progression of subsidence probability
+            Recent composite risk score
           </p>
         </div>
 
@@ -363,7 +363,7 @@ export function RiskTrajectoryChart({
           marginTop: '6px',
         }}
       >
-        <span>Model: Temporal LSTM Precursor Evaluator</span>
+        <span>Python pipeline · Random Forest classifier</span>
         <span>* Simulated trajectory validation data</span>
       </div>
     </div>

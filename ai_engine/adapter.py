@@ -34,6 +34,7 @@ except ModuleNotFoundError:
 _VIBRATION_SCALE_FACTOR = 1.0
 # Held-out normal data's 99th percentile deviation is about 0.107 degrees.
 _DEVIATION_THRESHOLD = 0.11
+_AMBIGUOUS_CONFIDENCE_THRESHOLD = 0.75
 _CLASSIFIER_MODEL_PATH = (
     Path(__file__).resolve().parent / "models" / "blast_subsidence_rf.joblib"
 )
@@ -99,10 +100,15 @@ class AIEngineDetector(AnomalyDetector):
             )
             probabilities = self._classifier.predict_proba(row)[0]
             pred_class = int(self._classifier.predict(row)[0])
+            confidence = float(max(probabilities))
             return {
                 "class": pred_class,
-                "class_name": _CLASS_NAMES[pred_class],
-                "confidence": float(max(probabilities)),
+                "class_name": (
+                    _CLASS_NAMES[pred_class]
+                    if confidence >= _AMBIGUOUS_CONFIDENCE_THRESHOLD
+                    else "AMBIGUOUS_REVIEW"
+                ),
+                "confidence": confidence,
                 "mode": "model",
             }
         except Exception:

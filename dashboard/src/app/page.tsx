@@ -29,6 +29,7 @@ export default function DashboardPage() {
     refreshData,
     toggleDemoMode,
   } = useDashboardData();
+  const simulatedMode = isDemoMode || systemStatus.mode === 'SIMULATED';
 
   return (
     <main
@@ -45,12 +46,13 @@ export default function DashboardPage() {
         systemStatus={systemStatus}
         currentTime={currentTime}
         isDemoMode={isDemoMode}
+        isSimulationActive={simulatedMode}
         wsStatus={wsStatus}
         onToggleDemoMode={toggleDemoMode}
         onRefresh={refreshData}
       />
 
-      {isDemoMode && (
+      {simulatedMode && (
         <div
           role="alert"
           style={{
@@ -65,7 +67,7 @@ export default function DashboardPage() {
             textAlign: 'center',
           }}
         >
-          MOCK DATA - NOT FROM SENSORS
+          SIMULATED DATA - NOT FROM SENSORS
         </div>
       )}
 

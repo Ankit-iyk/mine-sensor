@@ -43,6 +43,34 @@ interface BackendAnomaly {
   anomaly_score: number;
 }
 
+export interface SimulatedNode {
+  node_id: string;
+  zone_id: string;
+  mine_name: string;
+  mine_type: string;
+  scenario: string;
+  lat: number;
+  lon: number;
+  tilt_x_deg: number;
+  tilt_y_deg: number;
+  vibration: number;
+  accel_peak: number;
+  anomaly_score: number;
+  ai_class: string;
+  class_id: number;
+  confidence: number;
+  risk_score: number;
+  risk_state: 'SAFE' | 'WARNING' | 'DANGER';
+  trend: string;
+  precursor_stage: string;
+  last_updated: string;
+  trajectory: Array<{
+    timestamp: string;
+    risk_score: number;
+    risk_state: 'SAFE' | 'WARNING' | 'DANGER';
+  }>;
+}
+
 const statusFromRisk = (state?: string): MineNode['status'] => {
   if (state === 'SAFE' || state === 'WARNING' || state === 'DANGER') return state;
   return 'UNKNOWN';
@@ -61,6 +89,9 @@ export async function getSystemHealth(): Promise<{ data: SystemHealth }> {
 export async function getSystemStatus(_demo: boolean): Promise<{ data: SystemStatus }> {
   const status = await get<BackendSystemStatus>('/api/system/status');
   const online = status.backend.toLowerCase() === 'online';
+  const mqttConnected = status.mqtt.toLowerCase() === 'connected';
+  const databaseConnected = status.database.toLowerCase() === 'connected';
+  const healthyServices = Number(online) + Number(mqttConnected) + Number(databaseConnected);
   return {
     data: {
       mode: status.mode,
@@ -71,14 +102,18 @@ export async function getSystemStatus(_demo: boolean): Promise<{ data: SystemSta
       total_nodes: 0,
       warning_nodes: 0,
       active_incidents: 0,
-      system_health_percent: online ? 100 : 0,
-      mqtt_status: status.mqtt.toLowerCase() === 'connected' ? 'CONNECTED' : 'DISCONNECTED',
+      system_health_percent: Math.round((healthyServices / 3) * 100),
+      mqtt_status: mqttConnected ? 'CONNECTED' : 'DISCONNECTED',
       backend_status: online ? 'ONLINE' : 'OFFLINE',
-      db_status: status.database.toLowerCase() === 'connected' ? 'HEALTHY' : 'OFFLINE',
+      db_status: databaseConnected ? 'HEALTHY' : 'OFFLINE',
       is_demo_mode: false,
       last_updated: new Date().toISOString(),
     },
   };
+}
+
+export async function getSimulatedNodes(): Promise<SimulatedNode[]> {
+  return get<SimulatedNode[]>('/api/sim/nodes');
 }
 
 export async function getNodes(_demo: boolean): Promise<{ data: MineNode[] }> {

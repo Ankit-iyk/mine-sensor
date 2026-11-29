@@ -25,6 +25,9 @@ export function LiveSensorPanel({
     tilt_y,
     vibration,
     anomaly,
+    ai_class,
+    confidence,
+    accel_peak,
     timestamp,
   } = telemetry;
 
@@ -227,6 +230,38 @@ export function LiveSensorPanel({
         </div>
       </div>
 
+      {ai_class && (
+        <div
+          aria-live="polite"
+          style={{
+            padding: '9px 12px',
+            marginBottom: '14px',
+            borderRadius: 'var(--radius-sm, 6px)',
+            background: ai_class === 'BLAST_TRANSIENT'
+              ? 'rgba(6, 182, 212, 0.1)'
+              : ai_class === 'SUBSIDENCE_PROGRESSIVE' || ai_class === 'AMBIGUOUS_REVIEW'
+                ? 'rgba(245, 158, 11, 0.1)'
+                : 'rgba(16, 185, 129, 0.08)',
+            border: '1px solid var(--border-subtle, rgba(255,255,255,0.08))',
+            color: '#e2e8f0',
+            fontSize: '0.78rem',
+            fontFamily: 'var(--font-mono, monospace)',
+          }}
+        >
+          <strong>
+            {ai_class === 'BLAST_TRANSIENT'
+              ? 'BLAST / TRANSIENT — NOT SUBSIDENCE'
+              : ai_class}
+          </strong>
+          {confidence !== undefined && (
+            <span> · {(confidence * 100).toFixed(1)}% confidence</span>
+          )}
+          {accel_peak !== undefined && (
+            <span> · acceleration peak {accel_peak.toFixed(3)}</span>
+          )}
+        </div>
+      )}
+
       {/* Risk and Trend Summary Bar */}
       <div
         style={{
@@ -293,7 +328,9 @@ export function LiveSensorPanel({
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
           <Radio size={10} color="#10b981" />
-          <span style={{ color: '#10b981' }}>1 Hz Stream</span>
+          <span style={{ color: '#10b981' }}>
+            {ai_class ? 'SIMULATED FEED' : 'LIVE FEED'}
+          </span>
         </div>
       </div>
     </div>

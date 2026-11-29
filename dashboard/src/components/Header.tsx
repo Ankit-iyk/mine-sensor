@@ -8,6 +8,7 @@ interface HeaderProps {
   systemStatus: SystemStatus;
   currentTime: string;
   isDemoMode: boolean;
+  isSimulationActive?: boolean;
   wsStatus?: 'connected' | 'connecting' | 'disconnected';
   onToggleDemoMode?: () => void;
   onRefresh?: () => void;
@@ -17,6 +18,7 @@ export function Header({
   systemStatus,
   currentTime,
   isDemoMode,
+  isSimulationActive = isDemoMode,
   wsStatus = 'disconnected',
   onToggleDemoMode,
   onRefresh,
@@ -228,7 +230,7 @@ export function Header({
         </div>
 
         {/* WebSocket Live Stream Indicator (in Live Mode) */}
-        {!isDemoMode && (
+        {!isSimulationActive && (
           <div
             style={{
               display: 'flex',

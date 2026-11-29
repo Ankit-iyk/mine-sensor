@@ -18,6 +18,21 @@ export interface MineNode {
   vibration: number;
   anomaly_score: number;
   last_updated: string;
+  mine_name?: string;
+  mine_type?: string;
+  lat?: number;
+  lon?: number;
+  ai_class?: string;
+  class_id?: number;
+  confidence?: number;
+  accel_peak?: number;
+  precursor_stage?: string;
+  scenario?: string;
+  trajectory?: Array<{
+    timestamp: string;
+    risk_score: number;
+    risk_state: 'SAFE' | 'WARNING' | 'DANGER';
+  }>;
 }
 
 // Alias for backwards compatibility with previous NodeStatus interface

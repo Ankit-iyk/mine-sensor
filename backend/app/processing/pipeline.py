@@ -45,12 +45,14 @@ class ProcessingPipeline:
         q_rate: float = settings.kalman_q_rate,
         r_measure: float = settings.kalman_r_measure,
         persist_to_db: bool = True,
+        log_results: bool = True,
     ) -> None:
         self.window_size = window_size
         self.q_angle = q_angle
         self.q_rate = q_rate
         self.r_measure = r_measure
         self.persist_to_db = persist_to_db
+        self.log_results = log_results
 
         self._lock = threading.Lock()
         self._filters: dict[str, NodeTiltFilter] = {}
@@ -78,7 +80,19 @@ class ProcessingPipeline:
                 self._baselines[node_id] = NodeBaselineTracker(node_id=node_id)
             return self._filters[node_id], self._buffers[node_id], self._baselines[node_id]
 
-    def process_reading(self, reading: TelemetryReading) -> Optional[NodeStabilityResult]:
+    def process_readings(
+        self, readings: list[TelemetryReading]
+    ) -> Optional[NodeStabilityResult]:
+        """Buffer a batch of readings and run inference once on its newest window."""
+        if not readings:
+            return None
+        for reading in readings[:-1]:
+            self.process_reading(reading, evaluate=False)
+        return self.process_reading(readings[-1])
+
+    def process_reading(
+        self, reading: TelemetryReading, *, evaluate: bool = True
+    ) -> Optional[NodeStabilityResult]:
         """
         Process a single validated sensor reading through the full intelligence stack.
         Returns None until the rolling window has enough samples.
@@ -117,6 +131,9 @@ class ProcessingPipeline:
             tilt_y=est_y.angle,
             vibration=float(reading.vibration),
         )
+
+        if not evaluate:
+            return None
 
         # ── 3. Feature Extraction ────────────────────
         features = self._extractor.extract(
@@ -196,18 +213,19 @@ class ProcessingPipeline:
                 reasons=risk_assessment.reasons,
             )
 
-        logger.info(
-            "stability_inferred",
-            node_id=features.node_id,
-            anomaly_score=anomaly_output["anomaly_score"],
-            state=anomaly_output["state"],
-            stability_grade=fingerprint.stability_grade,
-            precursor_stage=temporal_assessment.stage,
-            spatial_scope=spatial_assessment.event_scope,
-            risk_score=risk_assessment.risk_score,
-            risk_state=risk_assessment.state,
-            alert_fired=alert_event is not None,
-        )
+        if self.log_results:
+            logger.info(
+                "stability_inferred",
+                node_id=features.node_id,
+                anomaly_score=anomaly_output["anomaly_score"],
+                state=anomaly_output["state"],
+                stability_grade=fingerprint.stability_grade,
+                precursor_stage=temporal_assessment.stage,
+                spatial_scope=spatial_assessment.event_scope,
+                risk_score=risk_assessment.risk_score,
+                risk_state=risk_assessment.state,
+                alert_fired=alert_event is not None,
+            )
 
         return NodeStabilityResult(
             node_id=reading.node_id,

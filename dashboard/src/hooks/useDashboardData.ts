@@ -24,7 +24,8 @@ import {
   getRisks,
   getIncidents,
   getAlertExplanation,
-  getSystemHealth,
+  getSimulatedNodes,
+  SimulatedNode,
 } from '@/lib/api';
 import { SubsenseWebSocketClient, SubsenseStreamEvent, BackendAlertEvent } from '@/lib/websocket';
 
@@ -100,8 +101,68 @@ const OFFLINE_SYSTEM_STATUS: SystemStatus = {
   last_updated: '',
 };
 
+function simulatedNodeToMineNode(node: SimulatedNode): MineNode {
+  const trend =
+    node.trend === 'ESCALATING' ||
+    node.trend === 'DECREASING' ||
+    node.trend === 'PERSISTENT' ||
+    node.trend === 'STABLE'
+      ? node.trend
+      : 'STABLE';
+  return {
+    node_id: node.node_id,
+    zone_id: node.zone_id,
+    status: node.risk_state,
+    risk_score: node.risk_score,
+    trend,
+    position: { x: node.lon, y: node.lat },
+    lat: node.lat,
+    lon: node.lon,
+    mine_name: node.mine_name,
+    mine_type: node.mine_type,
+    tilt_x: node.tilt_x_deg,
+    tilt_y: node.tilt_y_deg,
+    vibration: node.vibration,
+    anomaly_score: node.anomaly_score,
+    ai_class: node.ai_class,
+    class_id: node.class_id,
+    confidence: node.confidence,
+    accel_peak: node.accel_peak,
+    precursor_stage: node.precursor_stage,
+    scenario: node.scenario,
+    last_updated: node.last_updated,
+    trajectory: node.trajectory,
+  };
+}
+
+function simulationIncidents(nodes: MineNode[]): Incident[] {
+  return nodes
+    .filter(
+      (node) =>
+        node.ai_class === 'SUBSIDENCE_PROGRESSIVE' ||
+        node.ai_class === 'AMBIGUOUS_REVIEW',
+    )
+    .map((node) => ({
+      id: `${node.node_id}-${node.last_updated}`,
+      node_id: node.node_id,
+      zone_id: node.zone_id,
+      severity:
+        node.status === 'DANGER'
+          ? 'CRITICAL'
+          : node.status === 'WARNING'
+            ? 'WARNING'
+            : 'LOW',
+      status: 'ACTIVE',
+      risk_score: node.risk_score,
+      trend: 'PERSISTENT',
+      created_at: node.last_updated,
+      reason: `${node.ai_class} (${((node.confidence ?? 0) * 100).toFixed(1)}% confidence)`,
+    }));
+}
+
 export function useDashboardData(): UseDashboardDataReturn {
   const [isDemoMode, setIsDemoMode] = useState(false);
+  const [isSimulatedMode, setIsSimulatedMode] = useState(false);
   const [systemStatus, setSystemStatus] = useState<SystemStatus>(OFFLINE_SYSTEM_STATUS);
   const [nodes, setNodes] = useState<Record<string, MineNode>>({});
   const [selectedNodeId, setSelectedNodeId] = useState<string>('N05');
@@ -129,51 +190,112 @@ export function useDashboardData(): UseDashboardDataReturn {
 
   // 2. Fetch / Sync Data
   const refreshData = useCallback(async () => {
-    if (isDemoMode) {
-      setNodes(DEMO_NODES);
-      setIncidents(DEMO_INCIDENTS);
-      setRiskTrajectory(DEMO_RISK_TRAJECTORIES[selectedNodeId] || DEMO_RISK_TRAJECTORIES.N05);
-      setExplanation(DEMO_EXPLANATIONS[selectedNodeId] || DEFAULT_EXPLANATION);
+    let backendStatus: SystemStatus | undefined;
+    try {
+      const statusResponse = await getSystemStatus(false);
+      backendStatus = statusResponse.data;
+    } catch {
+      backendStatus = undefined;
+    }
+
+    const simulated =
+      isDemoMode ||
+      !backendStatus ||
+      backendStatus.mode === 'SIMULATED' ||
+      backendStatus.mode === 'OFFLINE';
+    setIsSimulatedMode(simulated);
+
+    if (simulated) {
       try {
-        const response = await getSystemStatus(false);
-        setSystemStatus({
-          ...DEMO_SYSTEM_STATUS,
-          mode: response.data.mode,
-          last_hardware_seen: response.data.last_hardware_seen,
-          last_simulator_seen: response.data.last_simulator_seen,
-          last_updated: currentTime,
-          is_demo_mode: true,
+        const simulatedNodes = await getSimulatedNodes();
+        const mappedNodes = simulatedNodes.map(simulatedNodeToMineNode);
+        const nodeMap = Object.fromEntries(
+          mappedNodes.map((node) => [node.node_id, node]),
+        );
+        const selectedId = nodeMap[selectedNodeId]
+          ? selectedNodeId
+          : mappedNodes[0]?.node_id ?? selectedNodeId;
+        const selected = nodeMap[selectedId];
+        const incidentsNow = simulationIncidents(mappedNodes);
+        const highestRiskNode = [...mappedNodes].sort(
+          (a, b) => b.risk_score - a.risk_score,
+        )[0];
+
+        setNodes(nodeMap);
+        setSelectedNodeId(selectedId);
+        setIncidents(incidentsNow);
+        setRiskTrajectory(
+          selected?.trajectory?.map((point) => ({
+            timestamp: point.timestamp,
+            risk_score: point.risk_score,
+            status: point.risk_state,
+          })) ?? [],
+        );
+        setExplanation({
+          node_id: selected?.node_id ?? '',
+          zone_id: selected?.zone_id,
+          risk_score: selected?.risk_score ?? 0,
+          trend: 'SIMULATED',
+          status: selected?.status ?? 'UNKNOWN',
+          title: selected?.ai_class ?? 'Simulated classifier output',
+          reasons: selected
+            ? [
+                `${selected.ai_class} at ${((selected.confidence ?? 0) * 100).toFixed(1)}% confidence`,
+                `Precursor stage: ${selected.precursor_stage ?? 'NONE'}`,
+              ]
+            : [],
+          metrics_summary: selected
+            ? {
+                tilt_deviation: `${Math.hypot(selected.tilt_x, selected.tilt_y).toFixed(3)} deg`,
+                vibration_level: selected.vibration.toFixed(1),
+              }
+            : undefined,
         });
-      } catch (error) {
-        console.error('Failed to refresh backend telemetry mode', error);
         setSystemStatus({
-          ...DEMO_SYSTEM_STATUS,
-          mode: 'OFFLINE',
-          last_hardware_seen: null,
-          last_simulator_seen: null,
-          last_updated: currentTime,
+          ...(backendStatus ?? DEMO_SYSTEM_STATUS),
+          mode: 'SIMULATED',
+          overall_mine_status: highestRiskNode?.status ?? 'UNKNOWN',
+          active_nodes: mappedNodes.length,
+          total_nodes: mappedNodes.length,
+          warning_nodes: mappedNodes.filter((node) => node.status === 'WARNING').length,
+          active_incidents: incidentsNow.length,
+          system_health_percent: 100,
+          mqtt_status: backendStatus?.mqtt_status ?? 'DISCONNECTED',
+          backend_status: backendStatus?.backend_status ?? 'OFFLINE',
+          db_status: backendStatus?.db_status ?? 'OFFLINE',
           is_demo_mode: true,
+          last_updated: new Date().toISOString(),
+        });
+      } catch {
+        const mappedNodes = Object.values(DEMO_NODES);
+        const selected = DEMO_NODES[selectedNodeId] ?? mappedNodes[0];
+        setNodes(DEMO_NODES);
+        setIncidents(DEMO_INCIDENTS);
+        setRiskTrajectory(
+          DEMO_RISK_TRAJECTORIES[selected?.node_id ?? 'N05'] ??
+            DEMO_RISK_TRAJECTORIES.N05,
+        );
+        setExplanation(
+          DEMO_EXPLANATIONS[selected?.node_id ?? 'N05'] ?? DEFAULT_EXPLANATION,
+        );
+        setSystemStatus({
+          ...(backendStatus ?? DEMO_SYSTEM_STATUS),
+          mode: 'SIMULATED',
+          active_nodes: mappedNodes.length,
+          total_nodes: mappedNodes.length,
+          system_health_percent: 100,
+          mqtt_status: backendStatus?.mqtt_status ?? 'DISCONNECTED',
+          backend_status: backendStatus?.backend_status ?? 'OFFLINE',
+          db_status: backendStatus?.db_status ?? 'OFFLINE',
+          is_demo_mode: true,
+          last_updated: new Date().toISOString(),
         });
       }
       return;
     }
 
-    let backendStatus: SystemStatus;
-    try {
-      const statusResponse = await getSystemStatus(false);
-      backendStatus = statusResponse.data;
-      setSystemStatus({ ...backendStatus, last_updated: currentTime });
-    } catch (error) {
-      console.error('Failed to read telemetry mode from backend', error);
-      setSystemStatus((status) => ({
-        ...status,
-        mode: 'OFFLINE',
-        backend_status: 'OFFLINE',
-        last_updated: currentTime,
-      }));
-      return;
-    }
-
+    if (!backendStatus) return;
+    setSystemStatus({ ...backendStatus, last_updated: new Date().toISOString() });
     try {
       const [nodesRes, incRes, riskRes, expRes] = await Promise.all([
         getNodes(false),
@@ -195,7 +317,7 @@ export function useDashboardData(): UseDashboardDataReturn {
         warning_nodes: warningNodes,
         active_incidents: activeIncidents,
         overall_mine_status: highestRiskNode?.status ?? 'UNKNOWN',
-        last_updated: currentTime,
+        last_updated: new Date().toISOString(),
       });
       if (!currentNode && nodesRes.data.length > 0) {
         setSelectedNodeId(nodesRes.data[0].node_id);
@@ -206,20 +328,18 @@ export function useDashboardData(): UseDashboardDataReturn {
     } catch (error) {
       console.error('Failed to refresh backend sensor and risk data', error);
     }
-  }, [isDemoMode, selectedNodeId, currentTime]);
+  }, [isDemoMode, selectedNodeId]);
 
-  // Initial fetch and periodic polling (every 3.5 seconds) in Live Mode
+  // Poll both the DB-free simulated bridge and live backend data.
   useEffect(() => {
     refreshData();
-    if (!isDemoMode) {
-      const pollTimer = setInterval(refreshData, 3500);
-      return () => clearInterval(pollTimer);
-    }
+    const pollTimer = setInterval(refreshData, 3500);
+    return () => clearInterval(pollTimer);
   }, [refreshData, isDemoMode]);
 
   // 3. WebSocket Real-Time Connection
   useEffect(() => {
-    if (isDemoMode) {
+    if (isSimulatedMode) {
       if (wsClientRef.current) {
         wsClientRef.current.disconnect();
         wsClientRef.current = null;
@@ -331,7 +451,7 @@ export function useDashboardData(): UseDashboardDataReturn {
       unsubEvents();
       client.disconnect();
     };
-  }, [isDemoMode, selectedNodeId]);
+  }, [isSimulatedMode, selectedNodeId]);
 
   const toggleDemoMode = useCallback(() => {
     setIsDemoMode((prev) => !prev);
@@ -353,6 +473,9 @@ export function useDashboardData(): UseDashboardDataReturn {
       tilt_magnitude: Number(Math.hypot(selectedNode.tilt_x, selectedNode.tilt_y).toFixed(2)),
       vibration: selectedNode.vibration,
       anomaly: selectedNode.anomaly_score,
+      ai_class: selectedNode.ai_class,
+      confidence: selectedNode.confidence,
+      accel_peak: selectedNode.accel_peak,
       accel_x: undefined,
       accel_y: undefined,
       accel_z: undefined,
@@ -362,7 +485,8 @@ export function useDashboardData(): UseDashboardDataReturn {
   const currentRisk = selectedNode.risk_score;
   const riskTrend = selectedNode.trend;
   const nodeList = useMemo(() => Object.values(nodes), [nodes]);
-  const isLiveConnected = systemStatus.backend_status === 'ONLINE';
+  const isLiveConnected =
+    systemStatus.mode === 'LIVE' && systemStatus.backend_status === 'ONLINE';
 
   return {
     systemStatus,

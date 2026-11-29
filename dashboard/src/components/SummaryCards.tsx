@@ -67,7 +67,9 @@ export function SummaryCards({ systemStatus }: SummaryCardsProps) {
             fontFamily: 'var(--font-mono, monospace)',
           }}
         >
-          Zone stability baseline verified
+          {systemStatus.is_demo_mode
+            ? 'Classifier-backed virtual node overview'
+            : 'Operational mine-status summary'}
         </div>
       </div>
 
@@ -120,7 +122,9 @@ export function SummaryCards({ systemStatus }: SummaryCardsProps) {
             fontFamily: 'var(--font-mono, monospace)',
           }}
         >
-          90% network cluster online
+          {systemStatus.is_demo_mode
+            ? 'Virtual nodes advancing in-process'
+            : 'Nodes with current backend telemetry'}
         </div>
       </div>
 
@@ -171,7 +175,9 @@ export function SummaryCards({ systemStatus }: SummaryCardsProps) {
             fontFamily: 'var(--font-mono, monospace)',
           }}
         >
-          {warning_nodes > 0 ? 'Elevated micro-strain in Z02' : 'No warnings detected'}
+          {warning_nodes > 0
+            ? `${warning_nodes} node${warning_nodes === 1 ? '' : 's'} at elevated risk`
+            : 'No warnings detected'}
         </div>
       </div>
 
@@ -222,7 +228,11 @@ export function SummaryCards({ systemStatus }: SummaryCardsProps) {
             fontFamily: 'var(--font-mono, monospace)',
           }}
         >
-          {active_incidents > 0 ? 'Requires operational review' : 'Nominal operations'}
+          {systemStatus.is_demo_mode
+            ? `${active_incidents} classifier-driven review events`
+            : active_incidents > 0
+              ? 'Requires operational review'
+              : 'No active incidents'}
         </div>
       </div>
 
@@ -248,6 +258,7 @@ export function SummaryCards({ systemStatus }: SummaryCardsProps) {
             }}
           >
             SYSTEM HEALTH
+            {systemStatus.is_demo_mode ? ' · SIMULATED' : ''}
           </span>
           <HeartPulse size={16} color="var(--color-cyan, #06b6d4)" />
         </div>
@@ -262,6 +273,11 @@ export function SummaryCards({ systemStatus }: SummaryCardsProps) {
           }}
         >
           {system_health_percent}%
+          {systemStatus.is_demo_mode && (
+            <span style={{ fontSize: '0.72rem', marginLeft: '7px', color: '#fbbf24' }}>
+              SIMULATED
+            </span>
+          )}
         </div>
 
         <div
@@ -272,7 +288,9 @@ export function SummaryCards({ systemStatus }: SummaryCardsProps) {
             fontFamily: 'var(--font-mono, monospace)',
           }}
         >
-          MQTT, API, & DB synced
+          {systemStatus.is_demo_mode
+            ? 'Classifier-backed simulation active'
+            : 'API, MQTT, and database availability'}
         </div>
       </div>
     </section>

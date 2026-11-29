@@ -7,6 +7,9 @@ export interface Telemetry {
   tilt_magnitude: number;
   vibration: number;
   anomaly: number;
+  ai_class?: string;
+  confidence?: number;
+  accel_peak?: number;
   accel_x?: number;
   accel_y?: number;
   accel_z?: number;

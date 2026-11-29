@@ -37,7 +37,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.config import settings
 from app.logging_config import configure_logging
 from app.api.routes import health, telemetry, readings, features, anomalies
-from app.api.routes import risk, incidents
+from app.api.routes import risk, incidents, sim
 from app.api.ws.alerts import router as ws_router
 from app.api.ws.manager import ws_manager
 from app.ingestion.mqtt_client import mqtt_client
@@ -124,6 +124,7 @@ def create_app() -> FastAPI:
     app.include_router(anomalies.router, prefix="/api")
     app.include_router(risk.router, prefix="/api")
     app.include_router(incidents.router, prefix="/api")
+    app.include_router(sim.router, prefix="/api")
 
     # ── WebSocket Router ──────────────────────────────
     app.include_router(ws_router)
