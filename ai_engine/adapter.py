@@ -6,10 +6,20 @@ The backend vibration fields are normalized to 0.0-1.0, matching the
 calibrated simulator and model training data.
 """
 
+import logging
+from pathlib import Path
+from typing import Any
+
+import pandas as pd
+
 from ai_engine.anomaly.isolation_forest import (
     DEFAULT_MODEL_PATH,
     load_model,
     score_sample,
+)
+from ai_engine.models.blast_subsidence_classifier import (
+    FEATURE_NAMES,
+    BlastSubsidenceClassifier,
 )
 
 try:
@@ -24,6 +34,21 @@ except ModuleNotFoundError:
 _VIBRATION_SCALE_FACTOR = 1.0
 # Held-out normal data's 99th percentile deviation is about 0.107 degrees.
 _DEVIATION_THRESHOLD = 0.11
+_CLASSIFIER_MODEL_PATH = (
+    Path(__file__).resolve().parent / "models" / "blast_subsidence_rf.joblib"
+)
+_LOGGER = logging.getLogger(__name__)
+_CLASS_NAMES: dict[int, str] = {
+    0: "NORMAL",
+    1: "BLAST_TRANSIENT",
+    2: "SUBSIDENCE_PROGRESSIVE",
+}
+_MOCK_PREDICTION: dict[str, int | str | float] = {
+    "class": 0,
+    "class_name": "NORMAL",
+    "confidence": 1.0,
+    "mode": "mock",
+}
 
 
 class AIEngineDetector(AnomalyDetector):
@@ -32,6 +57,17 @@ class AIEngineDetector(AnomalyDetector):
     def __init__(self):
         self._model = None
         self._version = "ai-engine-v1"
+        self._classifier: BlastSubsidenceClassifier | None = None
+        try:
+            self._classifier = BlastSubsidenceClassifier.load(
+                _CLASSIFIER_MODEL_PATH
+            )
+        except Exception as error:
+            _LOGGER.warning(
+                "Could not load blast/subsidence classifier at %s: %s",
+                _CLASSIFIER_MODEL_PATH,
+                error,
+            )
 
     def load(self, path: str = DEFAULT_MODEL_PATH) -> None:
         self._model = load_model(path)
@@ -40,7 +76,42 @@ class AIEngineDetector(AnomalyDetector):
     def version(self) -> str:
         return self._version
 
-    def predict(self, features: dict) -> dict:
+    def predict(self, features: dict[str, Any]) -> dict[str, Any]:
+        if self._model is None:
+            return self._predict_blast_subsidence(features)
+
+        return self._predict_legacy_anomaly(features)
+
+    def _predict_blast_subsidence(
+        self, features: dict[str, Any]
+    ) -> dict[str, Any]:
+        if self._classifier is None:
+            return dict(_MOCK_PREDICTION)
+        try:
+            row = pd.DataFrame(
+                [
+                    {
+                        name: features.get(name, 0.0)
+                        for name in FEATURE_NAMES
+                    }
+                ],
+                columns=FEATURE_NAMES,
+            )
+            probabilities = self._classifier.predict_proba(row)[0]
+            pred_class = int(self._classifier.predict(row)[0])
+            return {
+                "class": pred_class,
+                "class_name": _CLASS_NAMES[pred_class],
+                "confidence": float(max(probabilities)),
+                "mode": "model",
+            }
+        except Exception:
+            _LOGGER.exception(
+                "Blast/subsidence classifier prediction failed; using mock result"
+            )
+            return dict(_MOCK_PREDICTION)
+
+    def _predict_legacy_anomaly(self, features: dict[str, Any]) -> dict[str, Any]:
         if self._model is None:
             raise RuntimeError("Model not loaded - call load() first")
 
@@ -68,7 +139,7 @@ class AIEngineDetector(AnomalyDetector):
             "detector_mode": "model",
         }
 
-    def _map_features(self, backend_features: dict) -> dict:
+    def _map_features(self, backend_features: dict[str, Any]) -> dict[str, Any]:
         """Map backend FeatureVector fields into ai_engine FEATURE_COLUMNS."""
         scale = _VIBRATION_SCALE_FACTOR
         return {
