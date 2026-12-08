@@ -1,45 +1,42 @@
-# SUBSENSE: Multi-Modal Ground Subsidence Monitoring Prototype
+# SUBSENSE: A Low-Cost Multi-Modal Prototype for Reducing Blast-Induced False Alarms in Ground Tilt Monitoring
 
 ## Objective
 
-SUBSENSE is a low-cost, AI-based ground tilt and mining-subsidence monitoring
-research prototype. Its primary research focus is distinguishing blast-induced
-transient vibrations from subsidence-induced progressive tilt using a
-multi-modal sensor design based on ESP32 and MPU6050. The system aims to reduce
-false subsidence alarms associated with routine blasts and environmental noise.
+SUBSENSE is a research and engineering prototype for distinguishing blast-induced transient vibration from progressive ground tilt using a low-cost sensor design based on an ESP32 and MPU6050. It explores how combining spectral and temporal features may help reduce blast-related false alarms in tilt monitoring.
 
-## Research Gap & Novelty
+## Research Gap and Approach
 
-Traditional anomaly detectors such as Isolation Forest can underrepresent
-transient events when tilt deviation from baseline is low. SUBSENSE explores
-this gap with a temporal-spectral fusion classifier that combines:
+Anomaly detectors focused on deviations from a tilt baseline can underrepresent short vibration events when tilt remains near baseline. SUBSENSE applies multi-modal feature fusion using a classical machine-learning approach under a low-cost hardware constraint:
 
-- **Spectral features:** Dominant frequency, spectral centroid, and spectral
-  entropy to characterize high-frequency, short-duration vibration signatures.
-- **Temporal features:** Tilt drift rate and cumulative drift to characterize
-  gradual, persistent movement. Acceleration peak and RMS features complement
-  the two feature groups.
+- **Spectral features:** Dominant frequency, spectral centroid, and spectral entropy characterize transient vibration.
+- **Temporal features:** Tilt drift rate and cumulative tilt drift characterize progressive movement. Acceleration peak and RMS provide complementary event-amplitude features.
+
+Training examples are generated programmatically and are simulated. The accelerometer and gyroscope noise-density settings provide a sensor-noise reference; event dynamics and the small gyro bias random walk remain simulation assumptions.
+
+## Model Identity
+
+The primary discrimination model is a 3-class Random Forest stored at `ai_engine/models/blast_subsidence_rf.joblib`. Its classes are `NORMAL`, `BLAST_TRANSIENT`, and `SUBSIDENCE_PROGRESSIVE`. An Isolation Forest is included strictly as a legacy anomaly-detection baseline and fallback.
 
 ## Architecture
 
-1. **Sensor node design:** ESP32-S3 with MPU6050 accelerometer/gyroscope and a
-   vibration sensor.
-2. **Ingestion:** MQTT telemetry with HMAC-SHA256 authentication and nonce
-   replay protection.
-3. **Backend:** FastAPI processes telemetry using sliding-window signal
-   processing and feature extraction, with TimescaleDB or SQLite storage.
-4. **AI engine:** A Random Forest research prototype
-   (`ai_engine/models/blast_subsidence_rf.joblib`) classifies feature windows as
-   `NORMAL`, `BLAST_TRANSIENT`, or `SUBSIDENCE_PROGRESSIVE`. A mock prediction
-   is available when the classifier cannot be loaded or used.
-5. **Dashboard:** A Next.js interface presents node status and risk
-   trajectories.
+1. **Sensor node design:** ESP32-S3 with MPU6050 accelerometer/gyroscope and a vibration sensor.
+2. **Ingestion:** MQTT telemetry with HMAC-SHA256 authentication and nonce replay protection.
+3. **Backend:** FastAPI sliding-window signal processing and feature extraction, with TimescaleDB or SQLite storage. An in-process simulated bridge supports DB-free development.
+4. **AI engine:** The Random Forest classifies feature windows; the dashboard labels simulated data and supports offline development.
+5. **Dashboard:** A Next.js interface presents node status, risk trajectories, and a virtual India demonstration map.
 
-## Data Disclaimer
+## Paper Claims vs. Repository Reality
 
-These readings are simulated, not measured. The classifier's training data is
-generated programmatically to represent sensor noise, transient vibration, and
-progressive tilt.
+| Claim | Repository Reality |
+|---|---|
+| Distinguishes blasts from subsidence | Yes, via 3-class RF on calibrated synthetic/simulated data. |
+| Low-cost hardware | Yes, ESP32 + MPU6050 circuit designed. |
+| Field-tested in a mine | No. System is currently validated on calibrated simulation and in-process demos only. |
+| Real-time processing | Yes, demonstrated via in-process pipeline. |
+
+## Data
+
+These readings are simulated, not measured. The training pipeline generates sensor windows programmatically; it does not use real mine or field recordings.
 
 ## How to Run
 
@@ -56,7 +53,7 @@ python -m pip install -r ai_engine\requirements.txt
 
 ### Train the classifier
 
-Generate simulated training windows, train the classifier, and save the model:
+Generate simulated training windows, compare the Random Forest with a simple rule baseline on that training set, and save the model:
 
 ```powershell
 python -m ai_engine.training.train_classifier
