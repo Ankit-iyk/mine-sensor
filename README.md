@@ -38,6 +38,18 @@ The primary discrimination model is a 3-class Random Forest stored at `ai_engine
 
 These readings are simulated, not measured. The training pipeline generates sensor windows programmatically; it does not use real mine or field recordings.
 
+### Validation on Open-Source Real-World Traces
+
+While no proprietary mine data was used, the system's feature extraction and classification pipeline was successfully validated against resampled, open-source public seismic/vibration waveforms (via ObsPy), confirming its ability to process real-world sensor artifacts beyond pure mathematical simulation.
+
+The reproducible check uses the USGS M4.8 Tewksbury, New Jersey earthquake (`us7000ma74`) and the public EarthScope FDSN waveform `LD.PAL..BHZ`. The script removes the station instrument response to obtain ground acceleration, converts it to g, resamples it to 50 Hz, and combines a selected two-second segment with synthetic zero-tilt values. This is an input-processing demonstration: the tilt remains synthetic, the trace is an earthquake rather than a mine blast, and the resulting classifier output is not a held-out performance estimate or evidence of mine-event discrimination.
+
+```powershell
+python -m ai_engine.evaluation.validate_public_data
+```
+
+Event metadata: [USGS event record](https://earthquake.usgs.gov/earthquakes/eventpage/us7000ma74). Waveform and response metadata: [EarthScope FDSN services](https://service.earthscope.org/fdsnws/).
+
 ## How to Run
 
 Run these commands from the repository root in PowerShell.

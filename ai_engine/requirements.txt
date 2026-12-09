@@ -3,4 +3,5 @@ pandas
 scikit-learn
 joblib
 matplotlib>=3.8
+obspy>=1.5,<2
 pytest
