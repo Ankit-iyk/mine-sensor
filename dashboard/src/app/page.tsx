@@ -4,6 +4,7 @@ import React from 'react';
 import { useDashboardData } from '@/hooks/useDashboardData';
 import { Header } from '@/components/Header';
 import { SummaryCards } from '@/components/SummaryCards';
+import { GroundTracking } from '@/components/GroundTracking';
 import { MineMap } from '@/components/MineMap';
 import { RiskTrajectoryChart } from '@/components/RiskTrajectoryChart';
 import { LiveSensorPanel } from '@/components/LiveSensorPanel';
@@ -13,7 +14,6 @@ import { AlertExplanation } from '@/components/AlertExplanation';
 export default function DashboardPage() {
   const {
     systemStatus,
-    isDemoMode,
     currentTime,
     nodes,
     selectedNodeId,
@@ -25,11 +25,8 @@ export default function DashboardPage() {
     riskTrend,
     incidents,
     explanation,
-    wsStatus,
     refreshData,
-    toggleDemoMode,
   } = useDashboardData();
-  const simulatedMode = isDemoMode || systemStatus.mode === 'SIMULATED';
 
   return (
     <main
@@ -41,38 +38,12 @@ export default function DashboardPage() {
         zIndex: 1,
       }}
     >
-      {/* 1. Header with System Status, Subsystem Health & Live Clock */}
-      <Header
-        systemStatus={systemStatus}
-        currentTime={currentTime}
-        isDemoMode={isDemoMode}
-        isSimulationActive={simulatedMode}
-        wsStatus={wsStatus}
-        onToggleDemoMode={toggleDemoMode}
-        onRefresh={refreshData}
-      />
-
-      {simulatedMode && (
-        <div
-          role="alert"
-          style={{
-            marginBottom: '20px',
-            padding: '14px 18px',
-            border: '2px solid #ef4444',
-            borderRadius: '8px',
-            background: 'rgba(127, 29, 29, 0.92)',
-            color: '#fff',
-            fontWeight: 900,
-            letterSpacing: '0.06em',
-            textAlign: 'center',
-          }}
-        >
-          SIMULATED DATA - NOT FROM SENSORS
-        </div>
-      )}
+      <Header systemStatus={systemStatus} currentTime={currentTime} onRefresh={refreshData} />
 
       {/* 2. Overview Summary Cards (Mine Status, Active Nodes, Warnings, Incidents, System Health) */}
       <SummaryCards systemStatus={systemStatus} />
+
+      <GroundTracking />
 
       {/* 3. Middle Section: Mine Monitoring Map (Left) + Risk Trajectory (Right) */}
       <section

@@ -90,6 +90,8 @@ class NodeStabilityResult:
     spatial: Optional[dict[str, Any]] = None
     risk: Optional[dict[str, Any]] = None     # RiskAssessment.to_dict()
     alert: Optional[dict[str, Any]] = None    # AlertEvent.to_dict() or None
+    classification: Optional[dict[str, Any]] = None  # Random Forest event class
+    ground_motion: Optional[dict[str, Any]] = None  # NodeMonitor.status()
 
     @property
     def tilt_rate(self) -> float:

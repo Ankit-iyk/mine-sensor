@@ -57,11 +57,11 @@ def score_sample(model: IsolationForest, feature_dict: dict) -> dict:
 	sklearn's IsolationForest predicts -1 for outliers and 1 for inliers.
 	"""
 	matrix = _rows_to_matrix([feature_dict])
-	prediction = model.predict(matrix)[0]
 	raw_score = model.decision_function(matrix)[0]
 
 	return {
-		"is_anomalous": bool(prediction == -1),
+		# Same rule as model.predict, without scoring the trees a second time.
+		"is_anomalous": bool(raw_score < 0),
 		"raw_score": float(raw_score),
 	}
 

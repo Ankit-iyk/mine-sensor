@@ -1,0 +1,12 @@
+{
+  "width_m": 40,
+  "height_m": 40,
+  "depth_limit_mm": 100,
+  "noise_mm_per_m": 0.5,
+  "nodes": {
+    "N01": { "x": 5, "y": 5, "heading_deg": 0 },
+    "N02": { "x": 35, "y": 5, "heading_deg": 0 },
+    "N03": { "x": 5, "y": 35, "heading_deg": 0 },
+    "N04": { "x": 35, "y": 35, "heading_deg": 0 }
+  }
+}

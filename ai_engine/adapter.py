@@ -83,6 +83,26 @@ class AIEngineDetector(AnomalyDetector):
 
         return self._predict_legacy_anomaly(features)
 
+    def classify(self, features: dict[str, Any]) -> dict[str, Any]:
+        """Random Forest event class for one window of signal features.
+
+        Unlike predict(), a missing or failing classifier is reported as
+        UNAVAILABLE and never as a confident NORMAL.
+        """
+        result = (
+            self._predict_blast_subsidence(features)
+            if self._classifier is not None
+            else _MOCK_PREDICTION
+        )
+        if result["mode"] != "model":
+            return {
+                "class": None,
+                "class_name": "UNAVAILABLE",
+                "confidence": None,
+                "reason": "classifier_unavailable",
+            }
+        return dict(result)
+
     def _predict_blast_subsidence(
         self, features: dict[str, Any]
     ) -> dict[str, Any]:

@@ -3,7 +3,9 @@
 import React from 'react';
 import { Telemetry } from '@/types/telemetry';
 import { NodeStatus } from '@/components/NodeStatus';
-import { Radio, Gauge, Clock, AlertCircle, Compass } from 'lucide-react';
+import { Gauge, Clock, AlertCircle, Compass } from 'lucide-react';
+
+import { classLabel, clockTime } from '@/lib/labels';
 
 interface LiveSensorPanelProps {
   telemetry: Telemetry;
@@ -248,16 +250,12 @@ export function LiveSensorPanel({
             fontFamily: 'var(--font-mono, monospace)',
           }}
         >
-          <strong>
-            {ai_class === 'BLAST_TRANSIENT'
-              ? 'BLAST / TRANSIENT — NOT SUBSIDENCE'
-              : ai_class}
-          </strong>
+          <strong>{classLabel(ai_class)}</strong>
           {confidence !== undefined && (
             <span> · {(confidence * 100).toFixed(1)}% confidence</span>
           )}
           {accel_peak !== undefined && (
-            <span> · acceleration peak {accel_peak.toFixed(3)}</span>
+            <span> · peak {accel_peak.toFixed(3)} g</span>
           )}
         </div>
       )}
@@ -324,13 +322,7 @@ export function LiveSensorPanel({
       >
         <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
           <Clock size={12} />
-          <span>Last updated: <strong style={{ color: '#ffffff' }}>{timestamp}</strong></span>
-        </div>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
-          <Radio size={10} color="#10b981" />
-          <span style={{ color: '#10b981' }}>
-            {ai_class ? 'SIMULATED FEED' : 'LIVE FEED'}
-          </span>
+          <span>Last updated: <strong style={{ color: '#ffffff' }}>{clockTime(timestamp)}</strong></span>
         </div>
       </div>
     </div>

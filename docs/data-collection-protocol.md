@@ -98,3 +98,36 @@ commit sensitive site information, credentials, or unreviewed personal data.
 The noise-floor tool expects a stationary CSV with the timestamp, node, tilt,
 and acceleration fields; it reports empirical sensor noise, drift and
 false-alarm thresholds, not guaranteed field detection limits.
+
+## Validating the two-speed detector
+
+The detector's thresholds come from simulation. These runs test whether they
+hold on a real node. Flash `firmware/subsense_logger`, then record with:
+
+```powershell
+python tools\record_node.py --port COM4 --output recordings\still.csv
+```
+
+and replay with:
+
+```powershell
+python -m ai_engine.evaluation.replay_recording recordings\still.csv
+```
+
+The detector needs two days of data before it reports a rate.
+
+| Run | Set-up | What would count as passing |
+|---|---|---|
+| Still | Untouched for 7 days, indoors | No creep alarm |
+| Temperature | Untouched for 7 days where the temperature swings daily | No creep alarm |
+| Slow tilt | Still for 3 days, then raise one support by a known amount every few hours for 3 days | Alarm raised; rate within 25% of the rig's rate |
+| Shocks | Still run with drop-weight and hammer strikes at logged times | No creep alarm |
+| Shifted sensor | As above, then nudge the mount once during a strike | One step reported, no creep alarm |
+| Shocks during tilt | Slow tilt run with strikes | Alarm still raised |
+
+Set these pass conditions before looking at any recording. Use the first still
+run to recalibrate the threshold, and judge it only on later runs.
+
+For a 200 mm support span, 0.1 degrees per day is a rise of about 0.35 mm per
+day, so a fine-pitch screw is enough. Also repeat one run on a second node:
+temperature behaviour differs between sensor boards.

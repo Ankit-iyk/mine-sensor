@@ -152,7 +152,11 @@ body::before {
 }
 
 .subsense-map-frame {
-  height: 390px;
+  width: 100%;
+  max-width: 520px;
+  margin: 0 auto;
+  aspect-ratio: 1 / 1.16;
+  max-height: 560px;
   overflow: hidden;
   border: 1px solid var(--border-light);
   border-radius: var(--radius-md);
@@ -446,4 +450,16 @@ body::before {
   background: var(--color-danger);
   color: #ffffff;
   box-shadow: 0 0 12px var(--color-danger-glow);
+}
+
+.subsense-leaflet-map .leaflet-tile-pane {
+  filter: invert(1) hue-rotate(180deg) brightness(0.9) saturate(0.35);
+}
+
+.subsense-map-selected {
+  flex-wrap: wrap;
+}
+
+.subsense-map-selected a {
+  color: var(--color-cyan, #06b6d4);
 }

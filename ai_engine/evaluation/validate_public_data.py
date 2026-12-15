@@ -122,7 +122,7 @@ def main() -> None:
         f"{NETWORK}.{STATION}.{LOCATION}.{CHANNEL}"
     )
     print(
-        "Validation on Real Public Seismic Trace: "
+        "Input-processing check on public seismic trace: "
         f"Predicted Class = {CLASS_NAMES[predicted_class]}, "
         f"Confidence = {confidence:.1%}"
     )
@@ -135,8 +135,9 @@ def main() -> None:
         f"accel_rms={features['accel_rms']:.6f} g"
     )
     print(
-        "This confirms the feature extractor successfully processes "
-        "real-world, non-synthetic vibration artifacts."
+        "The feature extractor ran on a real waveform. Its amplitude is below "
+        "the sensor noise assumed in training, so the class is not evidence "
+        "of detection ability."
     )
     print(
         "Scope: response-corrected public ground acceleration was converted "

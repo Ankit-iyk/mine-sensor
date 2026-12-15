@@ -3,6 +3,8 @@
 import dynamic from 'next/dynamic';
 import { MineNode } from '@/types/node';
 import { Layers, MapPin } from 'lucide-react';
+import { classLabel } from '@/lib/labels';
+import { SITE_REFERENCES } from '@/lib/site-reference';
 
 interface MineMapProps {
   nodes: Record<string, MineNode>;
@@ -22,7 +24,7 @@ const LeafletMineMap = dynamic(
     ssr: false,
     loading: () => (
       <div className="subsense-map-loading" role="status">
-        Loading interactive map…
+        Loading map…
       </div>
     ),
   },
@@ -31,15 +33,15 @@ const LeafletMineMap = dynamic(
 export function MineMap({ nodes, selectedNodeId, onSelectNode }: MineMapProps) {
   const nodeList = Object.values(nodes);
   const selectedNode = nodes[selectedNodeId] || nodeList[0];
+  const reference = SITE_REFERENCES[selectedNode?.mine_name ?? ''];
 
   return (
     <div className="glass-panel subsense-map-panel">
       <div className="subsense-map-heading">
         <div className="subsense-map-title">
           <Layers size={18} color="var(--color-cyan, #06b6d4)" />
-          <h2>MINE MONITORING MAP</h2>
+          <h2>MINING REGIONS · INDIA</h2>
         </div>
-        <span className="subsense-map-coordinate">INDIA · VIRTUAL NODES</span>
       </div>
 
       <div className="subsense-map-frame">
@@ -50,16 +52,17 @@ export function MineMap({ nodes, selectedNodeId, onSelectNode }: MineMapProps) {
         />
       </div>
 
-      <p className="subsense-map-caption">
-        Demonstration overlay — not live sensor data from these sites
-      </p>
-
       {selectedNode && (
         <div className="subsense-map-selected">
           <MapPin size={14} color="var(--color-cyan, #06b6d4)" />
           <strong>{selectedNode.mine_name ?? selectedNode.node_id}</strong>
-          <span>{selectedNode.ai_class ?? selectedNode.status}</span>
+          <span>{classLabel(selectedNode.ai_class) || selectedNode.status}</span>
           <span>Risk {selectedNode.risk_score.toFixed(1)}</span>
+          {reference && (
+            <a href={reference.url} target="_blank" rel="noreferrer">
+              {reference.text}
+            </a>
+          )}
         </div>
       )}
     </div>

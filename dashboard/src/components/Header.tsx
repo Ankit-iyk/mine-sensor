@@ -1,304 +1,64 @@
 'use client';
 
 import React from 'react';
-import { Activity, Radio, Database, Server, RefreshCw, RadioTower, Zap } from 'lucide-react';
+import { Activity, RefreshCw } from 'lucide-react';
 import { SystemStatus } from '@/types/system';
 
 interface HeaderProps {
   systemStatus: SystemStatus;
   currentTime: string;
-  isDemoMode: boolean;
-  isSimulationActive?: boolean;
-  wsStatus?: 'connected' | 'connecting' | 'disconnected';
-  onToggleDemoMode?: () => void;
   onRefresh?: () => void;
 }
 
-export function Header({
-  systemStatus,
-  currentTime,
-  isDemoMode,
-  isSimulationActive = isDemoMode,
-  wsStatus = 'disconnected',
-  onToggleDemoMode,
-  onRefresh,
-}: HeaderProps) {
-  const isApiOnline = systemStatus.backend_status === 'ONLINE';
-  const isMqttConnected = systemStatus.mqtt_status === 'CONNECTED';
-  const isDbHealthy = systemStatus.db_status === 'HEALTHY';
-  const modeStyle = {
-    LIVE: { background: 'rgba(16, 185, 129, 0.14)', border: 'rgba(16, 185, 129, 0.4)', color: '#10b981', dot: '#10b981' },
-    SIMULATED: { background: 'rgba(245, 158, 11, 0.14)', border: 'rgba(245, 158, 11, 0.4)', color: '#fbbf24', dot: '#f59e0b' },
-    OFFLINE: { background: 'rgba(148, 163, 184, 0.14)', border: 'rgba(148, 163, 184, 0.4)', color: '#cbd5e1', dot: '#94a3b8' },
-  }[systemStatus.mode];
+const BADGES = {
+  LIVE: { label: 'Live', color: '#10b981', title: 'Signed readings from hardware' },
+  SIMULATED: { label: 'Demo', color: '#94a3b8', title: 'Readings are generated, not measured' },
+  OFFLINE: { label: 'Offline', color: '#f87171', title: 'Cannot reach the backend' },
+};
+
+export function Header({ systemStatus, currentTime, onRefresh }: HeaderProps) {
+  const badge = systemStatus.last_updated
+    ? BADGES[systemStatus.mode]
+    : { label: 'Connecting', color: '#94a3b8', title: 'Waiting for the first reading' };
 
   return (
     <header
       className="glass-panel"
       style={{
-        padding: '16px 24px',
+        padding: '14px 22px',
         marginBottom: '20px',
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'space-between',
-        flexWrap: 'wrap',
         gap: '16px',
       }}
     >
-      {/* Left: Branding & Mode Badge */}
-      <div style={{ display: 'flex', alignItems: 'center', gap: '16px' }}>
-        <div
+      <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+        <Activity size={22} color="var(--color-cyan, #06b6d4)" />
+        <h1 style={{ fontSize: '1.3rem', fontWeight: 800, color: '#fff', margin: 0 }}>
+          SUBSENSE
+        </h1>
+        <span
+          title={badge.title}
           style={{
-            width: '42px',
-            height: '42px',
-            borderRadius: '10px',
-            background: isDemoMode
-              ? 'linear-gradient(135deg, #7c3aed 0%, #a855f7 100%)'
-              : 'linear-gradient(135deg, #0284c7 0%, #06b6d4 100%)',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            boxShadow: isDemoMode
-              ? '0 0 20px rgba(168, 85, 247, 0.4)'
-              : '0 0 20px rgba(6, 182, 212, 0.4)',
-            border: '1px solid rgba(255, 255, 255, 0.2)',
-            transition: 'all 0.3s ease',
+            padding: '2px 9px',
+            borderRadius: '999px',
+            border: `1px solid ${badge.color}66`,
+            color: badge.color,
+            fontSize: '0.72rem',
+            fontWeight: 600,
           }}
         >
-          <Activity size={22} color="#ffffff" />
-        </div>
-
-        <div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-            <h1
-              style={{
-                fontSize: '1.45rem',
-                fontWeight: 800,
-                letterSpacing: '-0.02em',
-                color: '#ffffff',
-                margin: 0,
-                lineHeight: 1.2,
-              }}
-            >
-              SUBSENSE
-            </h1>
-
-            {/* Overall System Status */}
-            <span
-              style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '6px',
-                padding: '3px 10px',
-                borderRadius: 'var(--radius-sm, 4px)',
-                backgroundColor: isApiOnline ? 'rgba(16, 185, 129, 0.14)' : 'rgba(239, 68, 68, 0.14)',
-                border: `1px solid ${isApiOnline ? 'rgba(16, 185, 129, 0.4)' : 'rgba(239, 68, 68, 0.4)'}`,
-                color: isApiOnline ? 'var(--color-safe, #10b981)' : '#f87171',
-                fontFamily: 'var(--font-mono, monospace)',
-                fontSize: '0.74rem',
-                fontWeight: 700,
-                letterSpacing: '0.05em',
-              }}
-            >
-              <span
-                style={{
-                  width: '7px',
-                  height: '7px',
-                  borderRadius: '50%',
-                  backgroundColor: isApiOnline ? '#10b981' : '#ef4444',
-                  boxShadow: `0 0 8px ${isApiOnline ? '#10b981' : '#ef4444'}`,
-                }}
-              />
-              {isApiOnline ? 'SYSTEM ONLINE' : 'SYSTEM DEGRADED'}
-            </span>
-
-            <span
-              aria-label={`Telemetry mode ${systemStatus.mode}`}
-              style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '5px',
-                padding: '3px 9px',
-                borderRadius: 'var(--radius-sm, 4px)',
-                backgroundColor: modeStyle.background,
-                border: `1px solid ${modeStyle.border}`,
-                color: modeStyle.color,
-                fontFamily: 'var(--font-mono, monospace)',
-                fontSize: '0.72rem',
-                fontWeight: 700,
-              }}
-              title={`Telemetry origin reported by backend: ${systemStatus.mode}`}
-            >
-              <span style={{ width: '6px', height: '6px', borderRadius: '50%', backgroundColor: modeStyle.dot }} />
-              {systemStatus.mode}
-            </span>
-          </div>
-
-          <p
-            style={{
-              fontSize: '0.82rem',
-              color: 'var(--text-secondary, #94a3b8)',
-              marginTop: '3px',
-              fontWeight: 400,
-            }}
-          >
-            Predictive Mine Subsidence Intelligence System
-          </p>
-        </div>
+          {badge.label}
+        </span>
       </div>
 
-      {/* Right: Subsystem Status Indicators, Mode Toggle & Clock */}
-      <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
-        {/* Real-time Clock */}
-        <div
-          style={{
-            fontFamily: 'var(--font-mono, monospace)',
-            fontSize: '0.85rem',
-            fontWeight: 600,
-            color: '#ffffff',
-            background: 'rgba(0, 0, 0, 0.4)',
-            padding: '6px 12px',
-            borderRadius: 'var(--radius-sm, 6px)',
-            border: '1px solid var(--border-subtle, rgba(255,255,255,0.08))',
-            letterSpacing: '0.05em',
-          }}
-        >
+      <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+        <span style={{ fontFamily: 'var(--font-mono, monospace)', fontSize: '0.85rem', color: '#cbd5e1' }}>
           {currentTime}
-        </div>
-
-        {/* API Status */}
-        <div
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            gap: '6px',
-            padding: '5px 10px',
-            borderRadius: 'var(--radius-sm, 6px)',
-            backgroundColor: isApiOnline ? 'rgba(6, 182, 212, 0.1)' : 'rgba(239, 68, 68, 0.15)',
-            border: `1px solid ${isApiOnline ? 'rgba(6, 182, 212, 0.3)' : 'rgba(239, 68, 68, 0.4)'}`,
-            fontSize: '0.74rem',
-            fontFamily: 'var(--font-mono, monospace)',
-            color: isApiOnline ? 'var(--color-cyan, #06b6d4)' : '#f87171',
-            fontWeight: 600,
-          }}
-          title={isApiOnline ? 'FastAPI backend is online' : 'FastAPI backend unreachable'}
-        >
-          <Server size={12} />
-          {isApiOnline ? 'API: ONLINE' : 'API: OFFLINE'}
-        </div>
-
-        {/* MQTT Status */}
-        <div
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            gap: '6px',
-            padding: '5px 10px',
-            borderRadius: 'var(--radius-sm, 6px)',
-            backgroundColor: isMqttConnected ? 'rgba(16, 185, 129, 0.1)' : 'rgba(245, 158, 11, 0.1)',
-            border: `1px solid ${isMqttConnected ? 'rgba(16, 185, 129, 0.3)' : 'rgba(245, 158, 11, 0.3)'}`,
-            fontSize: '0.74rem',
-            fontFamily: 'var(--font-mono, monospace)',
-            color: isMqttConnected ? '#34d399' : '#fbbf24',
-            fontWeight: 600,
-          }}
-          title="EMQX / MQTT Broker Telemetry Pipeline"
-        >
-          <Radio size={12} />
-          MQTT: {systemStatus.mqtt_status}
-        </div>
-
-        {/* Database Status */}
-        <div
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            gap: '6px',
-            padding: '5px 10px',
-            borderRadius: 'var(--radius-sm, 6px)',
-            backgroundColor: isDbHealthy ? 'rgba(59, 130, 246, 0.1)' : 'rgba(239, 68, 68, 0.1)',
-            border: `1px solid ${isDbHealthy ? 'rgba(59, 130, 246, 0.3)' : 'rgba(239, 68, 68, 0.3)'}`,
-            fontSize: '0.74rem',
-            fontFamily: 'var(--font-mono, monospace)',
-            color: isDbHealthy ? '#60a5fa' : '#f87171',
-            fontWeight: 600,
-          }}
-          title="TimescaleDB Telemetry Storage"
-        >
-          <Database size={12} />
-          DB: {systemStatus.db_status}
-        </div>
-
-        {/* WebSocket Live Stream Indicator (in Live Mode) */}
-        {!isSimulationActive && (
-          <div
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: '6px',
-              padding: '5px 10px',
-              borderRadius: 'var(--radius-sm, 6px)',
-              backgroundColor:
-                wsStatus === 'connected'
-                  ? 'rgba(16, 185, 129, 0.1)'
-                  : wsStatus === 'connecting'
-                  ? 'rgba(245, 158, 11, 0.1)'
-                  : 'rgba(239, 68, 68, 0.12)',
-              border: `1px solid ${
-                wsStatus === 'connected'
-                  ? 'rgba(16, 185, 129, 0.3)'
-                  : wsStatus === 'connecting'
-                  ? 'rgba(245, 158, 11, 0.3)'
-                  : 'rgba(239, 68, 68, 0.3)'
-              }`,
-              fontSize: '0.74rem',
-              fontFamily: 'var(--font-mono, monospace)',
-              color:
-                wsStatus === 'connected'
-                  ? '#34d399'
-                  : wsStatus === 'connecting'
-                  ? '#fbbf24'
-                  : '#f87171',
-              fontWeight: 600,
-            }}
-            title="Real-time /ws/alerts WebSocket stream"
-          >
-            <RadioTower size={12} />
-            {wsStatus === 'connected'
-              ? 'WS: CONNECTED'
-              : wsStatus === 'connecting'
-              ? 'WS: CONNECTING'
-              : 'ALERT STREAM DISCONNECTED'}
-          </div>
-        )}
-
-        {/* Demo / Live Toggle Button */}
-        {onToggleDemoMode && (
-          <button
-            onClick={onToggleDemoMode}
-            className="btn-secondary"
-            style={{
-              padding: '6px 12px',
-              fontSize: '0.74rem',
-              fontFamily: 'var(--font-mono, monospace)',
-              borderColor: isDemoMode ? 'rgba(168, 85, 247, 0.5)' : 'rgba(6, 182, 212, 0.5)',
-              color: isDemoMode ? '#e9d5ff' : '#bae6fd',
-            }}
-            title={isDemoMode ? 'Return to backend data' : 'Switch to mock data'}
-          >
-            <Zap size={12} color={isDemoMode ? '#c084fc' : '#38bdf8'} />
-            {isDemoMode ? 'USE BACKEND DATA' : 'USE MOCK DATA'}
-          </button>
-        )}
-
-        {/* Force Refresh Button */}
+        </span>
         {onRefresh && (
-          <button
-            onClick={onRefresh}
-            className="btn-secondary"
-            style={{ padding: '6px 10px' }}
-            title="Refresh operational telemetry"
-          >
+          <button onClick={onRefresh} className="btn-secondary" style={{ padding: '6px 10px' }} title="Refresh">
             <RefreshCw size={13} />
           </button>
         )}

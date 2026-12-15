@@ -5,6 +5,8 @@ import { Incident } from '@/types/incident';
 import { NodeStatus } from '@/components/NodeStatus';
 import { Flame, Clock, ChevronRight, AlertTriangle } from 'lucide-react';
 
+import { clockTime } from '@/lib/labels';
+
 interface ActiveIncidentsProps {
   incidents: Incident[];
   selectedNodeId?: string;
@@ -120,9 +122,9 @@ export function ActiveIncidents({
                 backgroundColor: isSelected
                   ? 'rgba(255, 255, 255, 0.08)'
                   : 'rgba(0, 0, 0, 0.3)',
-                border: isSelected
-                  ? '1px solid var(--border-light, rgba(255,255,255,0.25))'
-                  : '1px solid var(--border-subtle, rgba(255,255,255,0.06))',
+                borderTop: isSelected ? '1px solid rgba(255,255,255,0.25)' : '1px solid rgba(255,255,255,0.06)',
+                borderRight: isSelected ? '1px solid rgba(255,255,255,0.25)' : '1px solid rgba(255,255,255,0.06)',
+                borderBottom: isSelected ? '1px solid rgba(255,255,255,0.25)' : '1px solid rgba(255,255,255,0.06)',
                 borderLeft: isDanger
                   ? '3px solid #ef4444'
                   : '3px solid #f59e0b',
@@ -219,7 +221,7 @@ export function ActiveIncidents({
 
                 <div style={{ display: 'flex', alignItems: 'center', gap: '4px', color: 'var(--text-muted, #64748b)' }}>
                   <Clock size={11} />
-                  <span>{incident.created_at}</span>
+                  <span>{clockTime(incident.created_at)}</span>
                 </div>
               </div>
             </div>

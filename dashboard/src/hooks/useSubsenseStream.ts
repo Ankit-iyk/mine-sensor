@@ -4,7 +4,8 @@ import { useState, useEffect, useCallback, useRef } from 'react';
 import { AlertEvent, Incident, LegacyNodeStatus as NodeStatus, SystemHealth, RiskAssessment, AlertSeverity } from '@/types';
 
 const BACKEND_HTTP = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000';
-const BACKEND_WS = process.env.NEXT_PUBLIC_WS_URL || 'ws://localhost:8000/ws/alerts';
+const BACKEND_WS = process.env.NEXT_PUBLIC_WS_URL ||
+  `${(process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000').replace(/^http/, 'ws')}/ws/alerts`;
 
 const INITIAL_NODES: Record<string, NodeStatus> = {
   'NODE_01': {

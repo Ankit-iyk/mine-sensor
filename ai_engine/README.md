@@ -8,6 +8,11 @@ The backend uses `AIEngineDetector` from `ai_engine/adapter.py` to map backend
 and returns the adapter; if the model cannot be loaded, it logs the error and
 falls back to `MockAnomalyDetector`.
 
+The backend also labels each node's signal with the blast/subsidence Random
+Forest (`backend/app/processing/event_window.py`). This needs 100 samples at
+about 50 Hz; other telemetry, including the 1 Hz MQTT simulator, is reported as
+`UNAVAILABLE`.
+
 ## Setup and model training
 
 Install backend dependencies (which include the AI engine's runtime

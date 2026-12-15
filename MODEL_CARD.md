@@ -2,12 +2,18 @@
 
 ## Model identity
 
-The primary discrimination model is a 3-class Random Forest stored at
+This card covers the 3-class Random Forest stored at
 `ai_engine/models/blast_subsidence_rf.joblib`. It predicts `NORMAL`,
 `BLAST_TRANSIENT`, or `SUBSIDENCE_PROGRESSIVE` from seven temporal and spectral
-features. An Isolation Forest is included strictly as a legacy
-anomaly-detection baseline and fallback; it is not the primary
-blast/subsidence classifier.
+features, on 100-sample windows of 50 Hz telemetry only. Its label is
+informational. The risk engine and alerts use the Isolation Forest anomaly
+score, not this classifier.
+
+The ground-motion monitor (`ai_engine/detection/ground_motion.py`) is a
+separate rule-based detector for slow tilt, evaluated in simulation only. Its
+alarm raises a node's risk score to at least 50 (WARNING). See
+`docs/evaluation/ground_motion/results.md`, including the conditions where it
+fails.
 
 ## Intended use
 
@@ -17,7 +23,7 @@ field-validated, and must not be used as a basis for operational mine decisions.
 
 ## Training data and provenance
 
-The primary classifier is trained by `ai_engine/training/train_classifier.py`
+The Random Forest is trained by `ai_engine/training/train_classifier.py`
 on programmatically generated simulated normal, transient-blast, and
 progressive-tilt windows. It uses accelerometer white-noise density of
 0.0004 g/√Hz and gyroscope white-noise density of 0.005 °/s/√Hz; the small
@@ -30,7 +36,7 @@ seed families and protocol details are documented in
 
 ## Method and outputs
 
-The primary 3-class Random Forest scales seven features with
+The 3-class Random Forest scales seven features with
 `StandardScaler` and uses `RandomForestClassifier`. The Isolation Forest
 remains available for the legacy anomaly-detection path. Classifier confidence
 and downstream risk scores are not calibrated probabilities of subsidence.
@@ -38,7 +44,7 @@ and downstream risk scores are not calibrated probabilities of subsidence.
 ## Evaluation and limitations
 
 The 30-seed benchmark is simulation-only and evaluates the documented legacy
-anomaly-detection pipeline; it is not an evaluation of the primary 3-class
+anomaly-detection pipeline; it is not an evaluation of the 3-class
 classifier. The classifier training script's printed accuracies are measured
 on its simulated training set and should not be interpreted as held-out
 performance. Dropout detection and a defensible long-run false-alarm budget
@@ -47,7 +53,9 @@ operational study is represented.
 
 ## Failure modes and prohibited use
 
-Potential failure modes include distribution shift, sensor calibration and
+In simulation, slow drift is labeled `NORMAL`, non-blast shocks are labeled
+`BLAST_TRANSIENT`, and a shock can hide a simultaneous drift. Other potential
+failure modes include distribution shift, sensor calibration and
 mounting effects, missing or delayed messages, unmodeled environmental
 nuisance, domain-specific event mismatch, unsupported input features, model
 loading/version incompatibility, and security key compromise. Do not use for

@@ -1,15 +1,16 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   MapContainer,
   Marker,
   Popup,
   TileLayer,
-  LayersControl,
+  useMap,
 } from 'react-leaflet';
 import { divIcon } from 'leaflet';
 import type { MineNode } from '@/types/node';
+import { classLabel } from '@/lib/labels';
 
 type LocatedMineNode = MineNode & { lat: number; lon: number };
 
@@ -19,11 +20,33 @@ interface LeafletMineMapProps {
   onSelectNode: (nodeId: string) => void;
 }
 
+// Mainland India; the view cannot be dragged away from it.
+const INDIA_BOUNDS: [[number, number], [number, number]] = [[7, 68], [33, 92]];
+
 const riskColors: Record<string, string> = {
   SAFE: '#10b981',
   WARNING: '#f59e0b',
   DANGER: '#ef4444',
 };
+
+/** Zoom out no further than India fills the frame, however wide the frame is. */
+function FitIndia() {
+  const map = useMap();
+  useEffect(() => {
+    const fit = () => {
+      map.invalidateSize();
+      const zoom = map.getBoundsZoom(INDIA_BOUNDS, true);
+      map.setMinZoom(zoom);
+      if (map.getZoom() < zoom) map.setView([20, 80], zoom, { animate: false });
+    };
+    fit();
+    map.on('resize', fit);
+    return () => {
+      map.off('resize', fit);
+    };
+  }, [map]);
+  return null;
+}
 
 function markerIcon(node: MineNode, selected: boolean) {
   const color = riskColors[node.status] ?? '#94a3b8';
@@ -52,27 +75,19 @@ export function LeafletMineMap({
   return (
     <div className="subsense-leaflet-root">
       <MapContainer
-        center={[22.5, 79.5]}
-        zoom={5}
+        bounds={INDIA_BOUNDS}
+        maxBounds={INDIA_BOUNDS}
+        maxBoundsViscosity={1}
+        zoomSnap={0.25}
         scrollWheelZoom
         className="subsense-leaflet-map"
       >
-        <LayersControl position="topright">
-          <LayersControl.BaseLayer checked name="OpenStreetMap streets">
-            <TileLayer
-              attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
-              url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
-              eventHandlers={{ tileerror: () => setTileError(true) }}
-            />
-          </LayersControl.BaseLayer>
-          <LayersControl.BaseLayer name="Esri World Imagery">
-            <TileLayer
-              attribution="Tiles © Esri — Source: Esri, Maxar, Earthstar Geographics"
-              url="https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}"
-              eventHandlers={{ tileerror: () => setTileError(true) }}
-            />
-          </LayersControl.BaseLayer>
-        </LayersControl>
+        <FitIndia />
+        <TileLayer
+          attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+          url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
+          eventHandlers={{ tileerror: () => setTileError(true) }}
+        />
 
         {nodes.map((node) => (
           <Marker
@@ -84,9 +99,9 @@ export function LeafletMineMap({
             <Popup>
               <strong>{node.mine_name ?? node.node_id}</strong>
               <br />
-              {node.mine_type ?? 'Virtual mine node'}
+              {node.mine_type}
               <br />
-              {node.ai_class ?? 'CLASSIFICATION PENDING'}
+              {classLabel(node.ai_class)}
               <br />
               {node.status} · Risk {node.risk_score.toFixed(1)}
             </Popup>
@@ -95,7 +110,7 @@ export function LeafletMineMap({
       </MapContainer>
       {tileError && (
         <div className="subsense-map-offline" role="status">
-          Map tiles are unavailable offline. Simulated node markers remain visible.
+          Map background unavailable. Markers are still shown.
         </div>
       )}
     </div>

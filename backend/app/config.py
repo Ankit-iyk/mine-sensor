@@ -65,6 +65,12 @@ class Settings(BaseSettings):
     ml_model_path: str = ""
     ml_model_version: str = "mock-0.1.0"
 
+    # ── Ground-motion monitor ────────────────────────
+    # Directory for the two-day history, so a restart does not lose it.
+    ground_motion_state_dir: str = ""
+    # JSON file giving each real node's position, for trough tracking.
+    site_layout_path: str = ""
+
     # ── Derived helpers ──────────────────────────────
     @property
     def telemetry_topic_wildcard(self) -> str:

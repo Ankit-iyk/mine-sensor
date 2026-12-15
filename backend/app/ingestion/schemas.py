@@ -83,6 +83,9 @@ class TelemetryReading(BaseModel):
     # ── Vibration sensor (ADC counts, 0–1023) ────────
     vibration: int = Field(..., ge=VIB_MIN, le=VIB_MAX)
 
+    # ── MPU6050 die temperature (optional) ──────────
+    temperature_c: Optional[float] = Field(default=None, ge=-40.0, le=85.0)
+
     # ── Optional simulator/debug fields ─────────────
     scenario: Optional[str] = Field(
         default=None,

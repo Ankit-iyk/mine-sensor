@@ -39,6 +39,12 @@ engine = create_engine(
     max_overflow=settings.database_max_overflow,
     pool_pre_ping=True,      # Recycles stale connections automatically
     echo=settings.database_echo,
+    # Fail fast when the database is down; the dashboard polls this.
+    connect_args=(
+        {"connect_timeout": 2}
+        if settings.database_url.startswith("postgresql")
+        else {}
+    ),
 )
 
 # ── Session factory ──────────────────────────────────────────────────────────

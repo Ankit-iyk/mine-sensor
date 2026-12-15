@@ -10,20 +10,18 @@ from typing import Any
 
 import numpy as np
 
-from app.ml.loader import get_detector
-from ai_engine.adapter import AIEngineDetector
-from ai_engine.features.signal_features import (
-    extract_spectral_features,
-    extract_temporal_features,
-)
 from app.ingestion.schemas import TelemetryReading
+from app.processing.event_window import SAMPLE_RATE_HZ, WINDOW_SAMPLES
 from app.processing.pipeline import ProcessingPipeline
 
-SAMPLE_RATE = 50.0
+SAMPLE_RATE = SAMPLE_RATE_HZ
 WINDOW_SIZE = 30
-CLASSIFIER_WINDOW_SIZE = 100
 SAMPLES_PER_POLL = 30
 TRAJECTORY_SIZE = 30
+STANDARD_GRAVITY = 9.80665
+# Same noise figures as ai_engine/training/train_classifier.py.
+ACCEL_NOISE_STD_G = 0.0004 * float(np.sqrt(SAMPLE_RATE / 2.0))
+TILT_NOISE_STEP_DEG = 0.005 * float(np.sqrt(SAMPLE_RATE / 2.0)) / SAMPLE_RATE
 
 
 @dataclass(frozen=True)
@@ -63,20 +61,8 @@ class NodeSimulationState:
     last_timestamp: datetime = field(
         default_factory=lambda: datetime.now(timezone.utc)
     )
-    acceleration_noise: float = 0.0
-    vibration_noise: float = 0.0
-    tilt_x: deque[float] = field(
-        default_factory=lambda: deque(maxlen=CLASSIFIER_WINDOW_SIZE)
-    )
-    tilt_y: deque[float] = field(
-        default_factory=lambda: deque(maxlen=CLASSIFIER_WINDOW_SIZE)
-    )
-    acceleration: deque[float] = field(
-        default_factory=lambda: deque(maxlen=CLASSIFIER_WINDOW_SIZE)
-    )
-    vibration_signal: deque[float] = field(
-        default_factory=lambda: deque(maxlen=CLASSIFIER_WINDOW_SIZE)
-    )
+    tilt_noise_x: float = 0.0
+    tilt_noise_y: float = 0.0
     trajectory: deque[dict[str, Any]] = field(
         default_factory=lambda: deque(maxlen=TRAJECTORY_SIZE)
     )
@@ -89,8 +75,6 @@ class SimulationBridge:
     def __init__(self) -> None:
         self._lock = threading.RLock()
         self._rng = np.random.default_rng(20261129)
-        self._backend_detector = get_detector()
-        self._classifier_detector = AIEngineDetector()
         self._states = {
             mine.node_id: NodeSimulationState(
                 pipeline=ProcessingPipeline(
@@ -116,8 +100,8 @@ class SimulationBridge:
     def _sample(self, mine: VirtualMine, state: NodeSimulationState) -> TelemetryReading:
         sample_index = state.samples_generated
         simulation_time = sample_index / SAMPLE_RATE
-        noise_x = float(self._rng.normal(0.0, 0.01))
-        noise_y = float(self._rng.normal(0.0, 0.01))
+        state.tilt_noise_x += float(self._rng.normal(0.0, TILT_NOISE_STEP_DEG))
+        state.tilt_noise_y += float(self._rng.normal(0.0, TILT_NOISE_STEP_DEG))
 
         drift_scale = {
             "normal": 0.0,
@@ -125,8 +109,8 @@ class SimulationBridge:
             "subsidence": 0.32,
             "ambiguous": 0.025,
         }[mine.scenario]
-        tilt_x = drift_scale * simulation_time + noise_x
-        tilt_y = drift_scale * 0.72 * simulation_time + noise_y
+        tilt_x = drift_scale * simulation_time + state.tilt_noise_x
+        tilt_y = drift_scale * 0.72 * simulation_time + state.tilt_noise_y
 
         burst_phase = (
             (sample_index + mine.phase_offset) % SAMPLES_PER_POLL
@@ -134,7 +118,7 @@ class SimulationBridge:
         if mine.scenario in ("blast", "ambiguous"):
             envelope = float(np.exp(-5.0 * burst_phase))
             burst_amplitude = (
-                float(self._rng.uniform(1.7, 2.3))
+                float(self._rng.uniform(0.7, 1.1))
                 if mine.scenario == "blast"
                 else 0.3
             )
@@ -154,21 +138,13 @@ class SimulationBridge:
         else:
             transient = 0.0
 
-        state.acceleration_noise = (
-            0.85 * state.acceleration_noise
-            + float(self._rng.normal(0.0, 0.01))
-        )
-        state.vibration_noise = (
-            0.85 * state.vibration_noise
-            + float(self._rng.normal(0.0, 0.005))
-        )
-        dynamic_acceleration = transient + state.acceleration_noise
-        vibration_signal = (
-            transient + state.acceleration_noise + state.vibration_noise
+        # Signals are in g here; telemetry carries m/s^2.
+        dynamic_acceleration = transient + float(
+            self._rng.normal(0.0, ACCEL_NOISE_STD_G)
         )
         vibration_adc = int(
             np.clip(
-                90.0 + 145.0 * abs(vibration_signal) + self._rng.normal(0.0, 3.0),
+                90.0 + 145.0 * abs(dynamic_acceleration) + self._rng.normal(0.0, 3.0),
                 0.0,
                 1023.0,
             )
@@ -176,10 +152,6 @@ class SimulationBridge:
 
         state.samples_generated += 1
         state.last_timestamp += timedelta(seconds=1.0 / SAMPLE_RATE)
-        state.tilt_x.append(tilt_x)
-        state.tilt_y.append(tilt_y)
-        state.acceleration.append(dynamic_acceleration)
-        state.vibration_signal.append(vibration_signal)
         state.latest_vibration = float(vibration_adc)
 
         return TelemetryReading(
@@ -187,9 +159,10 @@ class SimulationBridge:
             node_id=mine.node_id,
             zone_id=f"SIM_{mine.node_id[-2:]}",
             timestamp=state.last_timestamp,
-            accel_x=dynamic_acceleration,
-            accel_y=float(self._rng.normal(0.0, 0.02)),
-            accel_z=9.81 + float(self._rng.normal(0.0, 0.01)),
+            accel_x=dynamic_acceleration * STANDARD_GRAVITY,
+            accel_y=float(self._rng.normal(0.0, ACCEL_NOISE_STD_G)) * STANDARD_GRAVITY,
+            accel_z=STANDARD_GRAVITY
+            + float(self._rng.normal(0.0, ACCEL_NOISE_STD_G)) * STANDARD_GRAVITY,
             tilt_x=tilt_x,
             tilt_y=tilt_y,
             vibration=vibration_adc,
@@ -198,10 +171,13 @@ class SimulationBridge:
 
     def _advance(self, mine: VirtualMine) -> dict[str, Any]:
         state = self._states[mine.node_id]
-        readings = [
-            self._sample(mine, state)
-            for _ in range(SAMPLES_PER_POLL)
-        ]
+        # The first poll also fills the classifier's 2-second window.
+        sample_count = (
+            SAMPLES_PER_POLL
+            if state.samples_generated
+            else max(SAMPLES_PER_POLL, WINDOW_SAMPLES)
+        )
+        readings = [self._sample(mine, state) for _ in range(sample_count)]
         result = state.pipeline.process_readings(readings)
 
         if result is None:
@@ -209,21 +185,9 @@ class SimulationBridge:
                 f"Simulation pipeline did not produce features for {mine.node_id}"
             )
 
-        spectral = extract_spectral_features(
-            np.asarray(state.vibration_signal, dtype=float),
-            fs=SAMPLE_RATE,
-        )
-        temporal = extract_temporal_features(
-            np.asarray(state.tilt_x, dtype=float),
-            np.asarray(state.tilt_y, dtype=float),
-            np.asarray(state.acceleration, dtype=float),
-        )
-        classifier_features = {
-            **result.features.to_dict(),
-            **spectral,
-            **temporal,
-        }
-        classification = self._classifier_detector.predict(classifier_features)
+        classification = result.classification
+        if classification is None or classification["class"] is None:
+            raise RuntimeError(f"Event classification unavailable for {mine.node_id}")
         risk = result.risk
         if risk is None:
             raise RuntimeError(f"Risk assessment missing for {mine.node_id}")
@@ -247,7 +211,7 @@ class SimulationBridge:
             "tilt_x_deg": float(result.features.tilt_x),
             "tilt_y_deg": float(result.features.tilt_y),
             "vibration": state.latest_vibration,
-            "accel_peak": float(temporal["accel_peak"]),
+            "accel_peak": float(classification["accel_peak_g"]),
             "anomaly_score": float(result.anomaly["anomaly_score"]),
             "ai_class": str(classification["class_name"]),
             "class_id": int(classification["class"]),

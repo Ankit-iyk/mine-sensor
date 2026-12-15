@@ -36,7 +36,8 @@ export class SubsenseWebSocketClient {
   }
 
   connect(): void {
-    const url = process.env.NEXT_PUBLIC_WS_URL || 'ws://localhost:8000/ws/alerts';
+    const url = process.env.NEXT_PUBLIC_WS_URL ||
+  `${(process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000').replace(/^http/, 'ws')}/ws/alerts`;
     this.setStatus('connecting');
     this.socket = new WebSocket(url);
     this.socket.onopen = () => this.setStatus('connected');

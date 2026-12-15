@@ -27,6 +27,7 @@ import {
   getSimulatedNodes,
   SimulatedNode,
 } from '@/lib/api';
+import { classLabel } from '@/lib/labels';
 import { SubsenseWebSocketClient, SubsenseStreamEvent, BackendAlertEvent } from '@/lib/websocket';
 
 export interface UseDashboardDataReturn {
@@ -130,7 +131,7 @@ function simulatedNodeToMineNode(node: SimulatedNode): MineNode {
     accel_peak: node.accel_peak,
     precursor_stage: node.precursor_stage,
     scenario: node.scenario,
-    last_updated: node.last_updated,
+    last_updated: new Date().toISOString(),
     trajectory: node.trajectory,
   };
 }
@@ -143,7 +144,7 @@ function simulationIncidents(nodes: MineNode[]): Incident[] {
         node.ai_class === 'AMBIGUOUS_REVIEW',
     )
     .map((node) => ({
-      id: `${node.node_id}-${node.last_updated}`,
+      id: `INC-${node.node_id}`,
       node_id: node.node_id,
       zone_id: node.zone_id,
       severity:
@@ -156,7 +157,7 @@ function simulationIncidents(nodes: MineNode[]): Incident[] {
       risk_score: node.risk_score,
       trend: 'PERSISTENT',
       created_at: node.last_updated,
-      reason: `${node.ai_class} (${((node.confidence ?? 0) * 100).toFixed(1)}% confidence)`,
+      reason: `${classLabel(node.ai_class)} (${((node.confidence ?? 0) * 100).toFixed(1)}% confidence)`,
     }));
 }
 
@@ -173,6 +174,12 @@ export function useDashboardData(): UseDashboardDataReturn {
   const [wsStatus, setWsStatus] = useState<'connected' | 'connecting' | 'disconnected'>('disconnected');
 
   const wsClientRef = useRef<SubsenseWebSocketClient | null>(null);
+
+  // A refresh that started before a click must use the node chosen since then.
+  const selectedRef = useRef(selectedNodeId);
+  useEffect(() => {
+    selectedRef.current = selectedNodeId;
+  }, [selectedNodeId]);
 
   // 1. Real-time clock update (formatted as HH:MM:SS)
   useEffect(() => {
@@ -212,9 +219,9 @@ export function useDashboardData(): UseDashboardDataReturn {
         const nodeMap = Object.fromEntries(
           mappedNodes.map((node) => [node.node_id, node]),
         );
-        const selectedId = nodeMap[selectedNodeId]
-          ? selectedNodeId
-          : mappedNodes[0]?.node_id ?? selectedNodeId;
+        const selectedId = nodeMap[selectedRef.current]
+          ? selectedRef.current
+          : mappedNodes[0]?.node_id ?? selectedRef.current;
         const selected = nodeMap[selectedId];
         const incidentsNow = simulationIncidents(mappedNodes);
         const highestRiskNode = [...mappedNodes].sort(
@@ -222,7 +229,7 @@ export function useDashboardData(): UseDashboardDataReturn {
         )[0];
 
         setNodes(nodeMap);
-        setSelectedNodeId(selectedId);
+        if (!nodeMap[selectedRef.current]) setSelectedNodeId(selectedId);
         setIncidents(incidentsNow);
         setRiskTrajectory(
           selected?.trajectory?.map((point) => ({
@@ -235,13 +242,13 @@ export function useDashboardData(): UseDashboardDataReturn {
           node_id: selected?.node_id ?? '',
           zone_id: selected?.zone_id,
           risk_score: selected?.risk_score ?? 0,
-          trend: 'SIMULATED',
+          trend: selected?.trend ?? 'STABLE',
           status: selected?.status ?? 'UNKNOWN',
-          title: selected?.ai_class ?? 'Simulated classifier output',
+          title: classLabel(selected?.ai_class) || 'Assessment',
           reasons: selected
             ? [
-                `${selected.ai_class} at ${((selected.confidence ?? 0) * 100).toFixed(1)}% confidence`,
-                `Precursor stage: ${selected.precursor_stage ?? 'NONE'}`,
+                `${classLabel(selected.ai_class)} at ${((selected.confidence ?? 0) * 100).toFixed(1)}% confidence`,
+                `Precursor stage: ${(selected.precursor_stage ?? 'NONE').replaceAll('_', ' ').toLowerCase()}`,
               ]
             : [],
           metrics_summary: selected
@@ -267,29 +274,8 @@ export function useDashboardData(): UseDashboardDataReturn {
           last_updated: new Date().toISOString(),
         });
       } catch {
-        const mappedNodes = Object.values(DEMO_NODES);
-        const selected = DEMO_NODES[selectedNodeId] ?? mappedNodes[0];
-        setNodes(DEMO_NODES);
-        setIncidents(DEMO_INCIDENTS);
-        setRiskTrajectory(
-          DEMO_RISK_TRAJECTORIES[selected?.node_id ?? 'N05'] ??
-            DEMO_RISK_TRAJECTORIES.N05,
-        );
-        setExplanation(
-          DEMO_EXPLANATIONS[selected?.node_id ?? 'N05'] ?? DEFAULT_EXPLANATION,
-        );
-        setSystemStatus({
-          ...(backendStatus ?? DEMO_SYSTEM_STATUS),
-          mode: 'SIMULATED',
-          active_nodes: mappedNodes.length,
-          total_nodes: mappedNodes.length,
-          system_health_percent: 100,
-          mqtt_status: backendStatus?.mqtt_status ?? 'DISCONNECTED',
-          backend_status: backendStatus?.backend_status ?? 'OFFLINE',
-          db_status: backendStatus?.db_status ?? 'OFFLINE',
-          is_demo_mode: true,
-          last_updated: new Date().toISOString(),
-        });
+        // Show that nothing is arriving instead of substituting stand-in values.
+        setSystemStatus((previous) => ({ ...previous, mode: 'OFFLINE' }));
       }
       return;
     }
@@ -331,9 +317,20 @@ export function useDashboardData(): UseDashboardDataReturn {
   }, [isDemoMode, selectedNodeId]);
 
   // Poll both the DB-free simulated bridge and live backend data.
+  const pollInFlight = useRef(false);
   useEffect(() => {
-    refreshData();
-    const pollTimer = setInterval(refreshData, 3500);
+    // Skip a tick while the last one is still running, so requests cannot pile up.
+    const poll = async () => {
+      if (pollInFlight.current) return;
+      pollInFlight.current = true;
+      try {
+        await refreshData();
+      } finally {
+        pollInFlight.current = false;
+      }
+    };
+    poll();
+    const pollTimer = setInterval(poll, 3500);
     return () => clearInterval(pollTimer);
   }, [refreshData, isDemoMode]);
 

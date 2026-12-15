@@ -1,6 +1,7 @@
 numpy
 pandas
-scikit-learn
+# Pinned: the committed .joblib models were pickled with this version.
+scikit-learn==1.9.1
 joblib
 matplotlib>=3.8
 obspy>=1.5,<2

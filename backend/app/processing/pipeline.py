@@ -7,7 +7,9 @@ Pipeline flow per telemetry message:
   → Node Buffer (updates temporal window & baseline)
   → Feature Extractor (computes statistical, spectral & temporal features)
   → Ground Stability Fingerprint (multi-dimensional stability grading)
-  → ML Anomaly Detection (heuristic MockAnomalyDetector or real model)
+  → ML Anomaly Detection (Isolation Forest, or MockAnomalyDetector)
+  → Event Classification (Random Forest, 50 Hz telemetry only)
+  → Ground-motion monitor (slow tilt trend, shock and step handling)
   → Temporal Precursor Analysis (Phase 9)
   → Spatial Correlation Engine (Phase 10)
   → Risk Engine (Phase 11 — fused 0–100 risk score)
@@ -16,20 +18,30 @@ Pipeline flow per telemetry message:
   → Returns NodeStabilityResult for REST / WebSocket consumers
 """
 
+from dataclasses import replace
 import math
+from pathlib import Path
+import re
 import threading
 from typing import Optional
 import structlog
 
 from app.config import settings
+from ai_engine.detection.ground_motion import NodeMonitor
 from app.ingestion.schemas import TelemetryReading
 from app.processing.filters import NodeTiltFilter
 from app.processing.buffer import NodeBuffer, ProcessedSample
+from app.processing.event_window import EventWindow
 from app.processing.baseline import NodeBaselineTracker
 from app.processing.extractor import FeatureExtractor
 from app.processing.schemas import FeatureVector, NodeStabilityResult
 
 logger = structlog.get_logger(__name__)
+
+# The scoring stack costs far more than the 20 ms between samples at 50 Hz, so
+# for each node it runs at most this often. Filtering, buffers, the event window
+# and the ground-motion monitor still see every reading.
+MIN_EVALUATION_INTERVAL_S = 0.5
 
 
 class ProcessingPipeline:
@@ -58,6 +70,9 @@ class ProcessingPipeline:
         self._filters: dict[str, NodeTiltFilter] = {}
         self._buffers: dict[str, NodeBuffer] = {}
         self._baselines: dict[str, NodeBaselineTracker] = {}
+        self._event_windows: dict[str, EventWindow] = {}
+        self._monitors: dict[str, NodeMonitor] = {}
+        self._last_results: dict[str, NodeStabilityResult] = {}
         self._extractor = FeatureExtractor()
 
     def _get_or_create_node_state(
@@ -124,6 +139,35 @@ class ProcessingPipeline:
 
         # ── 2. Buffer & Temporal State Update ────────
         node_buffer.add_sample(sample)
+        with self._lock:
+            event_window = self._event_windows.setdefault(reading.node_id, EventWindow())
+            monitor = self._monitors.get(reading.node_id)
+            if monitor is None:
+                monitor = self._monitors[reading.node_id] = NodeMonitor(
+                    state_path=self._state_path(reading.node_id)
+                )
+        was_alarming = monitor.detector.alarm
+        monitor.add(
+            reading.timestamp.timestamp(),
+            reading.accel_x,
+            reading.accel_y,
+            reading.accel_z,
+            reading.temperature_c,
+        )
+        if monitor.detector.alarm and not was_alarming:
+            logger.warning(
+                "tilt_creep_alarm",
+                node_id=reading.node_id,
+                tilt_rate_deg_per_day=monitor.detector.rate_deg_per_day,
+            )
+        event_window.add(
+            reading.timestamp,
+            reading.tilt_x,
+            reading.tilt_y,
+            reading.accel_x,
+            reading.accel_y,
+            reading.accel_z,
+        )
 
         # ── 2b. Baseline Observation ─────────────────
         baseline_tracker.observe(
@@ -134,6 +178,19 @@ class ProcessingPipeline:
 
         if not evaluate:
             return None
+
+        # Between full evaluations, repeat the last assessment with fresh labels.
+        previous = self._last_results.get(reading.node_id)
+        if previous is not None:
+            elapsed = (reading.timestamp - previous.timestamp).total_seconds()
+            unchanged = previous.ground_motion["state"] == monitor.status()["state"]
+            if unchanged and 0.0 < elapsed < MIN_EVALUATION_INTERVAL_S:
+                return replace(
+                    previous,
+                    alert=None,
+                    classification=event_window.classify(),
+                    ground_motion=monitor.status(),
+                )
 
         # ── 3. Feature Extraction ────────────────────
         features = self._extractor.extract(
@@ -157,6 +214,9 @@ class ProcessingPipeline:
         from app.ml.loader import get_detector
         detector = get_detector()
         anomaly_output = detector.predict(features.to_dict())
+
+        # ── 5b. Event classification (does not feed the risk score) ──
+        classification = event_window.classify()
 
         # ── 6. Temporal Precursor Analysis ───────────
         from app.intelligence.temporal import temporal_engine
@@ -187,6 +247,19 @@ class ProcessingPipeline:
             temporal=temporal_assessment,
             spatial=spatial_assessment,
         )
+
+        # A sustained tilt trend raises the node to at least WARNING.
+        ground_motion = monitor.status()
+        if ground_motion["state"] == "CREEP_ALARM":
+            risk_assessment.risk_score = max(risk_assessment.risk_score, 50.0)
+            if risk_assessment.state == "SAFE":
+                risk_assessment.state = "WARNING"
+            risk_assessment.reasons.insert(
+                0,
+                "Sustained tilt trend of "
+                f"{ground_motion['tilt_rate_deg_per_day']:.3f} deg/day "
+                "(detector not yet validated on hardware)",
+            )
 
         # ── 9. Alert Engine ──────────────────────────
         from app.intelligence.alerts import alert_engine
@@ -219,6 +292,7 @@ class ProcessingPipeline:
                 node_id=features.node_id,
                 anomaly_score=anomaly_output["anomaly_score"],
                 state=anomaly_output["state"],
+                event_class=classification["class_name"],
                 stability_grade=fingerprint.stability_grade,
                 precursor_stage=temporal_assessment.stage,
                 spatial_scope=spatial_assessment.event_scope,
@@ -227,7 +301,7 @@ class ProcessingPipeline:
                 alert_fired=alert_event is not None,
             )
 
-        return NodeStabilityResult(
+        result = NodeStabilityResult(
             node_id=reading.node_id,
             timestamp=reading.timestamp,
             features=features,
@@ -237,7 +311,34 @@ class ProcessingPipeline:
             spatial=spatial_assessment.to_dict(),
             risk=risk_assessment.to_dict(),
             alert=alert_event.to_dict() if alert_event else None,
+            classification=classification,
+            ground_motion=ground_motion,
         )
+        self._last_results[reading.node_id] = result
+        return result
+
+    def _state_path(self, node_id: str) -> Optional[Path]:
+        directory = settings.ground_motion_state_dir
+        if not directory or not self.persist_to_db:
+            return None
+        if not re.fullmatch(r"[A-Z0-9_-]{1,20}", node_id):
+            return None
+        return Path(directory) / f"{node_id}.json"
+
+    def tilt_changes(self) -> dict[str, tuple[float, float]]:
+        """Tilt change in degrees since each node's first day of data."""
+        with self._lock:
+            monitors = dict(self._monitors)
+        return {
+            node_id: change
+            for node_id, monitor in monitors.items()
+            if (change := monitor.detector.tilt_change_deg) is not None
+        }
+
+    def ground_motion_status(self) -> dict[str, dict]:
+        with self._lock:
+            monitors = dict(self._monitors)
+        return {node_id: monitor.status() for node_id, monitor in monitors.items()}
 
     def reset_node(self, node_id: str) -> None:
         """Reset filter, buffer, and baseline for a specific node (e.g. after maintenance)."""
@@ -245,6 +346,9 @@ class ProcessingPipeline:
             self._filters.pop(node_id, None)
             self._buffers.pop(node_id, None)
             self._baselines.pop(node_id, None)
+            self._event_windows.pop(node_id, None)
+            self._monitors.pop(node_id, None)
+            self._last_results.pop(node_id, None)
 
 
 # Shared global pipeline instance

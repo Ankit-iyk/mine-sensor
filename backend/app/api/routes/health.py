@@ -41,7 +41,7 @@ class SystemStatusResponse(BaseModel):
     summary="Liveness probe",
     description="Returns service identity, MQTT and database connection status.",
 )
-async def get_health() -> HealthResponse:
+def get_health() -> HealthResponse:
     db_ok = check_db_connection()
     return HealthResponse(
         status="ok",
@@ -58,7 +58,7 @@ async def get_health() -> HealthResponse:
     summary="System operational status",
     description="Reports connectivity for backend, MQTT broker, and TimescaleDB.",
 )
-async def get_system_status() -> SystemStatusResponse:
+def get_system_status() -> SystemStatusResponse:
     db_ok = check_db_connection()
     telemetry_status = telemetry_source_tracker.status()
     return SystemStatusResponse(

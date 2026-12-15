@@ -24,6 +24,7 @@ Routes registered
 - GET  /api/incidents/{id}   → single incident detail
 - POST /api/incidents/{id}/resolve → manually resolve an incident
 - WS   /ws/alerts            → real-time alert event stream
+- GET  /api/ground-motion     → slow-tilt status per node
 """
 
 import asyncio
@@ -37,7 +38,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.config import settings
 from app.logging_config import configure_logging
 from app.api.routes import health, telemetry, readings, features, anomalies
-from app.api.routes import risk, incidents, sim
+from app.api.routes import risk, incidents, sim, ground_motion, tracking
 from app.api.ws.alerts import router as ws_router
 from app.api.ws.manager import ws_manager
 from app.ingestion.mqtt_client import mqtt_client
@@ -125,6 +126,8 @@ def create_app() -> FastAPI:
     app.include_router(risk.router, prefix="/api")
     app.include_router(incidents.router, prefix="/api")
     app.include_router(sim.router, prefix="/api")
+    app.include_router(ground_motion.router, prefix="/api")
+    app.include_router(tracking.router, prefix="/api")
 
     # ── WebSocket Router ──────────────────────────────
     app.include_router(ws_router)

@@ -5,6 +5,8 @@ import * as echarts from 'echarts';
 import { RiskPoint } from '@/types/risk';
 import { TrendingUp, Activity } from 'lucide-react';
 
+import { clockTime } from '@/lib/labels';
+
 interface RiskTrajectoryChartProps {
   nodeId: string;
   currentRisk: number;
@@ -33,7 +35,7 @@ export function RiskTrajectoryChart({
 
     const chart = chartInstanceRef.current;
 
-    const timestamps = trajectory.map((p) => p.timestamp);
+    const timestamps = trajectory.map((p) => clockTime(p.timestamp));
     const riskValues = trajectory.map((p) => p.risk_score);
 
     const option: echarts.EChartsOption = {
@@ -363,8 +365,7 @@ export function RiskTrajectoryChart({
           marginTop: '6px',
         }}
       >
-        <span>Python pipeline · Random Forest classifier</span>
-        <span>* Simulated trajectory validation data</span>
+        <span>Recent risk history</span>
       </div>
     </div>
   );
